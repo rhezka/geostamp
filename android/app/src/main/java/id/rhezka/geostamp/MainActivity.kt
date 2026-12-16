@@ -32,6 +32,7 @@ import java.util.TimeZone
 class MainActivity : androidx.activity.ComponentActivity() {
 
     private lateinit var web: WebView
+    private var activePort: Int = 0
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var cameraUri: Uri? = null
 
@@ -108,7 +109,9 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     }
                 }
                 if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
-                    pickImages.launch("image/*")
+                    pickImages.launch(androidx.activity.result.PickVisualMediaRequest.Builder()
+                        .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        .build())
                 } else {
                     pickImage.launch("image/*")
                 }
@@ -161,8 +164,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     mapOf(
                         "name" to uris[i].lastPathSegment.orEmpty(),
                         "url" to "http://127.0.0.1:$activePort/__photo/${file.name}",
-                        "lat" to (item.lat ?: org.json.JSONObject.NULL), "lon" to (item.lon ?: org.json.JSONObject.NULL),
-                        "millis" to (item.millis ?: org.json.JSONObject.NULL)
+                        "lat" to (item.lat as Any? ?: org.json.JSONObject.NULL), "lon" to (item.lon as Any? ?: org.json.JSONObject.NULL),
+                        "millis" to (item.millis as Any? ?: org.json.JSONObject.NULL)
                     )
                 }
                 if (valid.size > 1) {

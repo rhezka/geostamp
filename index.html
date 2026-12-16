@@ -1480,7 +1480,10 @@
       const item=photoBatch[0];
       if(item.date)setWhen(item.date);
       if(item.gps){lat=item.gps.lat;lon=item.gps.lon;}
-      photo=photoBatch[0].image || photo;
+      if(!photo && item.url){
+        const loaded=await decodeForBatch(item); photo=loaded.image; photoURL=loaded.url;
+        $("preview").src=loaded.url; $("preview").style.display="block";
+      }
       return renderSingle();
     }
     if(photoBatch.length===0)return renderSingle();
@@ -1519,6 +1522,7 @@
       $("outimg").style.display="none"; $("save").style.display="none";
       $("exifinfo").style.display="none";
       $("loading").style.display="none";
+      photoBatch.forEach(x => { if (x.url) URL.revokeObjectURL(x.url); });
     } catch(e){
       $("err").textContent="Batch stopped: "+(e.message||"could not process photo");
       $("loading").style.display="none";
