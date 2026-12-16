@@ -44,14 +44,18 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     private val pickImage = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent()
-    ) { uri: Uri? -> handlePicked(uri, fromCamera = false) }
+    ) { uri: Uri? -> handlePicked(listOfNotNull(uri), fromCamera = false) }
+
+    private val pickImages = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(10)
+    ) { uris: List<Uri> -> handlePicked(uris.take(10), fromCamera = false) }
 
     private val takePhoto = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.TakePicture()
     ) { ok: Boolean ->
         val target = cameraUri
         cameraUri = null
-        handlePicked(if (ok) target else null, fromCamera = true)
+        handlePicked(listOfNotNull(if (ok) target else null), fromCamera = true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,7 +107,11 @@ class MainActivity : androidx.activity.ComponentActivity() {
                         return true
                     }
                 }
-                pickImage.launch("image/*")
+                if (params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    pickImages.launch("image/*")
+                } else {
+                    pickImage.launch("image/*")
+                }
                 return true
             }
         }
@@ -136,28 +144,44 @@ class MainActivity : androidx.activity.ComponentActivity() {
         if (kurang.isNotEmpty()) requestPermissions(kurang.toTypedArray(), 1)
     }
 
-    private fun handlePicked(uri: Uri?, fromCamera: Boolean) {
-        if (uri == null) {
+    private fun handlePicked(uris: List<Uri>, fromCamera: Boolean) {
+        if (uris.isEmpty()) {
             fileCallback?.onReceiveValue(null)
             fileCallback = null
             return
         }
-        // Decode bitmap di thread latar: di thread utama bisa macet (ANR) untuk foto besar
+        // Process sequentially off the UI thread; each output file has a unique name.
         Thread {
-            val picked = prepare(uri)
+            val picked = uris.map { prepare(it) }
             runOnUiThread {
-                fileCallback?.onReceiveValue(picked?.file?.let { arrayOf(Uri.fromFile(it)) })
+                fileCallback?.onReceiveValue(null) // native batch handoff, do not also trigger HTML input
                 fileCallback = null
-                if (picked?.file != null) {
-                    kirimMeta(picked.lat, picked.lon, picked.millis)
-                    // Jangan diam kalau lokasi tidak terbaca dari foto galeri
-                    if (!fromCamera && picked.lat == null) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "Foto tidak menyimpan lokasi — titik diisi manual",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    }
+                val valid = picked.mapIndexedNotNull { i, item ->
+                    val file = item.file ?: return@mapIndexedNotNull null
+                    mapOf(
+                        "name" to uris[i].lastPathSegment.orEmpty(),
+                        "url" to "http://127.0.0.1:$activePort/__photo/${file.name}",
+                        "lat" to (item.lat ?: org.json.JSONObject.NULL), "lon" to (item.lon ?: org.json.JSONObject.NULL),
+                        "millis" to (item.millis ?: org.json.JSONObject.NULL)
+                    )
+                }
+                if (valid.size > 1) {
+                    val json = org.json.JSONArray(valid).toString()
+                    val b64 = android.util.Base64.encodeToString(json.toByteArray(), android.util.Base64.NO_WRAP)
+                    web.evaluateJavascript("window.geostampSetBatch('$b64')", null)
+                } else if (valid.size == 1) {
+                    val item = valid[0]
+                    val la = item["lat"].toString()
+                    val lo = item["lon"].toString()
+                    val ms = item["millis"].toString()
+                    val url = org.json.JSONObject.quote(item["url"] as String)
+                    val name = org.json.JSONObject.quote(item["name"] as String)
+                    web.evaluateJavascript("window.geostampSetSingleUrl($url,$name,$la,$lo,$ms)", null)
+                }
+                if (!fromCamera && picked.any { it.file != null && it.lat == null }) {
+                    Toast.makeText(this@MainActivity,
+                        "Some photos have no embedded location; choose a shared point manually",
+                        Toast.LENGTH_LONG).show()
                 }
             }
         }.start()
@@ -168,10 +192,13 @@ class MainActivity : androidx.activity.ComponentActivity() {
      * dibaca andal, dan hasilnya diubah jadi JPEG supaya WebView pasti bisa membukanya.
      */
     private fun prepare(source: Uri): Picked {
-        val temp = File(cacheDir, "source.tmp")
+        val id = java.util.UUID.randomUUID().toString()
+        val temp = File(cacheDir, "source-$id.tmp")
         var lat: Double? = null
         var lon: Double? = null
         var millis: Long? = null
+        var exifDate: String? = null
+        var exifOffset: String? = null
 
         try {
             contentResolver.openInputStream(source)?.use { input ->
@@ -193,6 +220,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
             }
             val raw = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                 ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+            exifDate = raw
+            exifOffset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
             if (raw != null) {
                 val offset = exif.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
                 val fmt = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
@@ -255,8 +284,20 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
             } else bitmap
 
-            val out = File(cacheDir, "picked.jpg")
+            val out = File(cacheDir, "picked-$id.jpg")
             out.outputStream().use { fixed.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            // Preserve each input photo's EXIF after conversion, so batch rendering can
+            // read a distinct capture time from each temporary JPEG.
+            try {
+                val outExif = ExifInterface(out.absolutePath)
+                if (lat != null && lon != null) outExif.setLatLong(lat!!, lon!!)
+                if (exifDate != null) {
+                    outExif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDate)
+                    outExif.setAttribute(ExifInterface.TAG_DATETIME, exifDate)
+                    exifOffset?.let { outExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, it) }
+                }
+                outExif.saveAttributes()
+            } catch (e: Exception) { }
             Picked(out, lat, lon, millis)
         } catch (e: Exception) {
             Picked(null, lat, lon, millis)
@@ -283,6 +324,15 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     inner class Bridge {
         private val saveBuffer = StringBuilder()
+
+        @JavascriptInterface
+        fun choosePhotos() {
+            runOnUiThread {
+                pickImages.launch(androidx.activity.result.PickVisualMediaRequest.Builder()
+                    .setMediaType(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    .build())
+            }
+        }
 
         @JavascriptInterface
         fun saveImage(base64: String) {

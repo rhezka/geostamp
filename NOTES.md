@@ -273,6 +273,12 @@ reading it), the capture is read from `originalImage`, then `editedImage`, then 
 silently. The page waits until the camera sheet is fully dismissed before loading the file,
 and old temp captures are cleaned up. Version 1.2.
 
+**16-12-2026, multi-photo mode.** The web and Android library pickers now accept up to ten
+photos. The iOS picker uses PHPicker with a ten-photo limit. Batch processing is
+sequential to avoid holding many full-resolution bitmaps in memory; all photos use one
+shared map point, while each keeps its own EXIF date/time. Each result has its own Save
+button. Android/iOS native pickers send converted JPEGs through a local URL bridge.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

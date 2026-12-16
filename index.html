@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.2">
+<meta name="app-version" content="1.5">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -102,8 +102,10 @@
 
 <div class="card">
   <button id="addbtn">Add Photo</button>
-  <input id="file" type="file" accept="image/*,.heic,.heif">
+  <input id="file" type="file" accept="image/*,.heic,.heif" multiple>
+
   <input id="cam" type="file" accept="image/*" capture="environment">
+  <div class="hint" id="photocount" style="display:none;text-align:center;margin-top:8px"></div>
   <div class="hint" id="loading" style="display:none;text-align:center;margin-top:12px">Loading photo…</div>
   <img id="preview" alt="">
   <div class="rowline" id="afterpick" style="display:none">
@@ -167,6 +169,7 @@
   <img id="outimg" alt="">
   <button id="save" style="display:none">Save to Photos</button>
   <div class="hint" id="exifinfo" style="display:none"></div>
+  <div id="batch-results" style="display:none"></div>
 </div>
 
 <div class="sheet" id="sheet">
@@ -358,6 +361,7 @@
   const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 
   let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastFile = null, lastB64 = null;
+  let photoBatch = [];
   let lat = null, lon = null, alamat = "", judul = "";
 
   // ---------- waktu bawaan: sekarang, WIB
@@ -565,12 +569,19 @@
 
   function loadPhoto(f, dariKamera){
     if (!f) return;
+    photoBatch = [];
+    $("photocount").style.display = "none";
+    $("photocount").textContent = "";
+    $("batch-results").replaceChildren();
+    $("batch-results").style.display = "none";
     const myPhoto = ++photoSeq;
     if (photoURL) { URL.revokeObjectURL(photoURL); photoURL = null; }
 
     $("loading").textContent = "Loading photo…";
     $("loading").style.display = "block";
     $("preview").style.display = "none";
+    $("outcard").style.display = "none";
+    $("batch-results").replaceChildren();
     $("go").disabled = true;
     $("err").textContent = "";
 
@@ -768,7 +779,12 @@
     );
   }
 
-  $("file").addEventListener("change", e => loadPhoto(e.target.files && e.target.files[0], false));
+  $("file").addEventListener("change", e => {
+    const files = Array.from(e.target.files || []);
+    if (files.length > 1) loadPhotoBatch(files);
+    else loadPhoto(files[0], false);
+    e.target.value = "";
+  });
   $("cam").addEventListener("change", e => loadPhoto(e.target.files && e.target.files[0], true));
 
   // ---------- riwayat dan favorit lokasi (disimpan di HP)
@@ -990,6 +1006,16 @@
     const pick = e.target.getAttribute && e.target.getAttribute("data-pick");
     if (pick){
       tutupSheet();
+      if (pick === "file" && window.webkit && window.webkit.messageHandlers &&
+          window.webkit.messageHandlers.choosePhotos){
+        window.webkit.messageHandlers.choosePhotos.postMessage("");
+        return;
+      }
+      if (pick === "file" && window.AndroidBridge && window.AndroidBridge.choosePhotos){
+        window.AndroidBridge.choosePhotos();
+        return;
+      }
+      if (pick === "file") { $("file").click(); return; }
       if (pick === "cam" && window.webkit && window.webkit.messageHandlers &&
           window.webkit.messageHandlers.takePhoto){
         window.webkit.messageHandlers.takePhoto.postMessage("");
@@ -1002,7 +1028,7 @@
   });
 
   function clearAll(){
-    photo = null; lastCanvas = null; lastFile = null; lastB64 = null;
+    photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = [];
     if (photoURL){ URL.revokeObjectURL(photoURL); photoURL = null; }
     if (outURL){ URL.revokeObjectURL(outURL); outURL = null; }
     $("preview").removeAttribute("src"); $("preview").style.display = "none";
@@ -1209,7 +1235,8 @@
     return { dt, label: `${HARI[dt.getDay()]}, ${D} ${BULAN[M-1]} ${Y}, ${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}, GMT+07:00` };
   }
 
-  async function render(){
+  async function renderSingle(){
+    lastB64 = null;
     $("err").textContent = "";
     if (!photo) { $("err").textContent = "Choose a photo first."; return; }
     if (lat === null) { $("err").textContent = "Set the location point first."; return; }
@@ -1327,6 +1354,190 @@
     $("outcard").style.display = "block";
     $("save").style.display = "block";
     $("go").textContent = "Create Stamp";
+    return lastB64;
+  }
+
+  async function loadPhotoBatch(files){
+    photoBatch = [];
+    $("batch-results").replaceChildren();
+    $("batch-results").style.display = "none";
+    if(files.length>20){$("err").textContent="Please select 20 photos or fewer.";return;}
+    $("loading").textContent = `Reading ${files.length} photos…`;
+    $("loading").style.display = "block";
+    $("go").disabled = true;
+    $("err").textContent = "";
+    try {
+      // Hanya simpan file + EXIF; jangan menahan bitmap semua foto sekaligus.
+      for (const file of files){
+        let exif = null;
+        try { exif = await exifr.parse(file, { gps:true }); } catch (e) {}
+        const gps = gpsValid(exif?.latitude, exif?.longitude)
+          ? { lat:exif.latitude, lon:exif.longitude } : null;
+        photoBatch.push({file, date:exifDate(exif), gps});
+      }
+      if (!photoBatch.length) throw new Error("No photos could be read.");
+      const first = await decodeForBatch(photoBatch[0].file);
+      photo = first.image; photoURL = first.url;
+      $("preview").src = first.url;
+      $("preview").style.display = "block";
+      $("afterpick").style.display = "flex";
+      $("loading").style.display = "none";
+      $("go").disabled = false;
+      $("photocount").textContent = `${photoBatch.length} photos selected`;
+      $("photocount").style.display = "block";
+      $("go").textContent = `Create ${photoBatch.length} Stamps`;
+      // Auto-fill point/date from first file only when available; otherwise keep manual/default.
+      if (photoBatch[0].gps){
+        setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
+        map.setView([photoBatch[0].gps.lat,photoBatch[0].gps.lon],17);
+      } else {
+        $("addr").textContent="No location in first photo — set one shared point manually";
+      }
+      if (photoBatch[0].date) setWhen(photoBatch[0].date);
+    } catch (e){
+      photoBatch = [];
+      $("loading").style.display = "none";
+      $("go").disabled = false;
+      $("err").textContent = e.message || "Could not read selected photos.";
+    }
+  }
+
+  window.geostampSetSingleUrl = async (url, name, la, lo, millis) => {
+    const payload = JSON.stringify([{url,name,lat:Number.isFinite(la)?la:null,
+      lon:Number.isFinite(lo)?lo:null,millis:Number.isFinite(millis)?millis:null}]);
+    window.geostampSetBatch(btoa(unescape(encodeURIComponent(payload))));
+  };
+
+  window.geostampSetBatch = async (b64json) => {
+    try {
+      const raw = atob(b64json);
+      const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+      const items = JSON.parse(new TextDecoder().decode(bytes));
+      photoBatch = items.map((it, i) => ({
+        url: it.url,
+        name: it.name || `photo-${i+1}.jpg`,
+        date: Number.isFinite(it.millis) ? new Date(it.millis) : null,
+        gps: gpsValid(it.lat, it.lon) ? {lat:it.lat,lon:it.lon} : null
+      }));
+      if (!photoBatch.length) throw new Error("No readable photos selected.");
+      const first = await decodeForBatch(photoBatch[0]);
+      photo = first.image; photoURL = first.url;
+      $("preview").src = first.url; $("preview").style.display = "block";
+      $("afterpick").style.display = "flex";
+      $("photocount").textContent = `${photoBatch.length} photos selected`;
+      $("photocount").style.display = "block";
+      $("go").textContent = `Create ${photoBatch.length} Stamps`;
+      if (photoBatch[0].gps){
+        lat=photoBatch[0].gps.lat; lon=photoBatch[0].gps.lon;
+        setPoint(lat,lon); map.setView([lat,lon],17);
+      }
+      if (photoBatch[0].date) setWhen(photoBatch[0].date);
+      if (photoBatch.length === 1) {
+        if (photoBatch[0].date) setWhen(photoBatch[0].date);
+        $("go").textContent = "Create Stamp";
+      }
+    } catch(e){ $("err").textContent=e.message||"Could not read selected photos."; }
+  };
+
+  async function safeGps(file){
+    try { const e=await exifr.parse(file,{gps:true}); return {lat:e?.latitude,lon:e?.longitude}; }
+    catch(_){return {lat:null,lon:null};}
+  }
+  function exifDate(e){
+    const v=e?.DateTimeOriginal||e?.CreateDate||e?.ModifyDate;
+    if(!v)return null;
+    if(v instanceof Date) return Number.isNaN(v.getTime())?null:v;
+    const d=new Date(v); return Number.isNaN(d.getTime())?null:d;
+  }
+  function setWhen(d){
+    const w=new Date(d.getTime()+7*3600*1000), p=n=>String(n).padStart(2,"0");
+    $("tgl").value=`${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())}`;
+    $("jam").value=`${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`;
+  }
+  async function decodeForBatch(item){
+    if(item.url){
+      const response=await fetch(item.url);
+      if(!response.ok) throw new Error("Cannot load " + item.name);
+      const blob=await response.blob();
+      const url=URL.createObjectURL(blob);
+      const image=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error("Cannot decode " + item.name));im.src=url;});
+      return {image,url};
+    }
+    const f=item;
+    const heic=/hei[cf]/i.test(f.type||"")||/\.hei[cf]$/i.test(f.name||"");
+    let blob=f;
+    if(heic){
+      if(!window.heic2any) await muatSkrip("heic2any.min.js");
+      const x=await heic2any({blob:f,toType:"image/jpeg",quality:.9}); blob=Array.isArray(x)?x[0]:x;
+    }
+    const url=URL.createObjectURL(blob);
+    const image=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error("Cannot decode "+f.name));im.src=url;});
+    return {image,url};
+  }
+
+  async function render(){
+    if(photoBatch.length===1){
+      const item=photoBatch[0];
+      if(item.date)setWhen(item.date);
+      if(item.gps){lat=item.gps.lat;lon=item.gps.lon;}
+      photo=photoBatch[0].image || photo;
+      return renderSingle();
+    }
+    if(photoBatch.length===0)return renderSingle();
+    if(lat===null){$("err").textContent="Set one location for this batch first.";return;}
+    const manual={date:$("tgl").value,time:$("jam").value};
+    const results=$("batch-results"); results.replaceChildren(); results.style.display="block";
+    $("outimg").style.display="none"; $("save").style.display="none";
+    $("outcard").style.display="block"; $("go").disabled=true;
+    const outputs=[];
+    const sharedPoint={lat,lon};
+    try {
+      for(let i=0;i<photoBatch.length;i++){
+        const item=photoBatch[i];
+        $("go").textContent=`Working… ${i+1}/${photoBatch.length}`;
+        $("loading").textContent=`Preparing ${i+1}/${photoBatch.length}…`;
+        $("loading").style.display="block";
+        const loaded=await decodeForBatch(item.file || item);
+        photo=loaded.image; photoURL=loaded.url;
+        if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
+        lastB64=null;
+        lat=sharedPoint.lat; lon=sharedPoint.lon;
+        const b64=await renderSingle();
+        if(b64)outputs.push({name:item.file.name,b64});
+        URL.revokeObjectURL(loaded.url);
+        photo=null; photoURL=null;
+      }
+      results.replaceChildren();
+      for(const o of outputs){
+        const card=document.createElement("div");card.className="card";
+        const im=document.createElement("img"); im.src="data:image/jpeg;base64,"+o.b64; im.style.cssText="width:100%;border-radius:10px";
+        const label=document.createElement("div");label.className="hint";label.textContent=o.name;
+        const save=document.createElement("button");save.textContent="Save photo";
+        save.onclick=()=>saveBatchImage(o.b64);
+        card.append(im,label,save);results.appendChild(card);
+      }
+      $("outimg").style.display="none"; $("save").style.display="none";
+      $("exifinfo").style.display="none";
+      $("loading").style.display="none";
+    } catch(e){
+      $("err").textContent="Batch stopped: "+(e.message||"could not process photo");
+      $("loading").style.display="none";
+    } finally {
+      photo=null; photoURL=null;
+      $("outimg").style.display="none"; $("save").style.display="none";
+      $("go").disabled=false; $("go").textContent=`Create ${photoBatch.length} Stamps`;
+    }
+  }
+  async function saveBatchImage(b64){
+    if(window.AndroidBridge?.saveStart && window.AndroidBridge?.saveChunk && window.AndroidBridge?.saveEnd){
+      const bridge=window.AndroidBridge, CH=400000;
+      bridge.saveStart(b64.length);
+      for(let i=0;i<b64.length;i+=CH)bridge.saveChunk(b64.slice(i,i+CH));
+      bridge.saveEnd(); return;
+    }
+    if(window.AndroidBridge?.saveImage){window.AndroidBridge.saveImage(b64);return;}
+    if(window.webkit?.messageHandlers?.savePhoto){window.webkit.messageHandlers.savePhoto.postMessage(b64);return;}
+    const a=document.createElement("a");a.href="data:image/jpeg;base64,"+b64;a.download="geostamp.jpg";a.click();
   }
 
   // EXIF hasil disamakan dengan stempel: GPS, tanggal, jam, zona waktu

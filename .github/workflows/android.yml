@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "VERSION"
       - "android/**"
       - "leaflet/**"
       - ".github/workflows/android.yml"
@@ -48,7 +49,6 @@ jobs:
           VER=$(cat VERSION)
           $BT/apksigner sign --ks release.jks --ks-pass pass:geostamp --key-pass pass:geostamp \
             --out "GeoStamp-$VER.apk" aligned.apk
-          cp "GeoStamp-$VER.apk" GeoStamp.apk
           ls -la GeoStamp-*.apk
 
       - uses: actions/upload-artifact@v4

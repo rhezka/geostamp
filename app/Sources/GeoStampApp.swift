@@ -1,6 +1,8 @@
 import SwiftUI
 import WebKit
 import Photos
+import PhotosUI
+import ImageIO
 import Network
 import CoreLocation
 import AVFoundation
@@ -25,6 +27,7 @@ struct ContentView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "savePhoto")
         config.userContentController.add(context.coordinator, name: "getLocation")
         config.userContentController.add(context.coordinator, name: "takePhoto")
+        config.userContentController.add(context.coordinator, name: "choosePhotos")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -46,7 +49,7 @@ struct ContentView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, CLLocationManagerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, CLLocationManagerDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, PHPickerViewControllerDelegate {
         var server: LocalServer?
         var webDir: URL?
         var portIndex = 0
@@ -289,6 +292,76 @@ struct ContentView: UIViewRepresentable {
             self.picker = nil
         }
 
+        func openPhotoLibrary(from web: WKWebView) {
+            self.webView = web
+            var cfg = PHPickerConfiguration(photoLibrary: .shared())
+            cfg.selectionLimit = 10
+            cfg.filter = .images
+            let picker = PHPickerViewController(configuration: cfg)
+            picker.delegate = self
+            topController()?.present(picker, animated: true)
+        }
+
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            picker.dismiss(animated: true)
+            guard let web = webView, !results.isEmpty else { return }
+            let limited = Array(results.prefix(10))
+            let group = DispatchGroup()
+            var payloads: [[String: Any]] = Array(repeating: [:], count: limited.count)
+            let temp = FileManager.default.temporaryDirectory
+            for (idx, result) in limited.enumerated() {
+                group.enter()
+                result.itemProvider.loadFileRepresentation(forTypeIdentifier: "public.image") { [weak self] url, _ in
+                    defer { group.leave() }
+                    guard let self = self, let url = url,
+                          let data = try? Data(contentsOf: url),
+                          let picked = self.prepareData(data) else { return }
+                    let name = "geostamp-batch-\(UUID().uuidString).jpg"
+                    let file = temp.appendingPathComponent(name)
+                    guard (try? picked.0.write(to: file)) != nil else { return }
+                    payloads[idx] = ["name": url.lastPathComponent,
+                                     "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
+                                     "lat": picked.1 as Any? ?? NSNull(),
+                                     "lon": picked.2 as Any? ?? NSNull(),
+                                     "millis": picked.3 as Any? ?? NSNull()]
+                }
+            }
+            group.notify(queue: .main) {
+                let valid = payloads.filter { !$0.isEmpty }
+                guard let raw = try? JSONSerialization.data(withJSONObject: valid),
+                      let json = String(data: raw, encoding: .utf8) else { return }
+                let b64 = Data(json.utf8).base64EncodedString()
+                web.evaluateJavaScript("window.geostampSetBatch('\(b64)')", completionHandler: nil)
+            }
+        }
+
+        private func prepareData(_ data: Data) -> (Data, Double?, Double?, Double?)? {
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".photo")
+            do { try data.write(to: tmp) } catch { return nil }
+            var lat: Double?, lon: Double?, millis: Double?
+            if let exif = try? CGImageSourceCreateWithURL(tmp as CFURL, nil),
+               let props = CGImageSourceCopyPropertiesAtIndex(exif, 0, nil) as? [CFString: Any] {
+                if let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any],
+                   let la = gps[kCGImagePropertyGPSLatitude] as? Double,
+                   let lo = gps[kCGImagePropertyGPSLongitude] as? Double {
+                    lat = (gps[kCGImagePropertyGPSLatitudeRef] as? String == "S") ? -la : la
+                    lon = (gps[kCGImagePropertyGPSLongitudeRef] as? String == "W") ? -lo : lo
+                }
+                if let ex = props[kCGImagePropertyExifDictionary] as? [CFString: Any],
+                   let dt = ex[kCGImagePropertyExifDateTimeOriginal] as? String {
+                    let f = DateFormatter(); f.dateFormat = "yyyy:MM:dd HH:mm:ss"; f.timeZone = TimeZone.current
+                    millis = f.date(from: dt).map { $0.timeIntervalSince1970 * 1000 }
+                }
+            }
+            guard let src = CGImageSourceCreateWithURL(tmp as CFURL, nil),
+                  let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+            let out = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+            CGImageDestinationFinalize(dest)
+            return (out as Data, lat, lon, millis)
+        }
+
         // halaman mengirim gambar jadi (base64) untuk disimpan ke galeri
         func userContentController(_ userContentController: WKUserContentController,
                                    didReceive message: WKScriptMessage) {
@@ -298,6 +371,10 @@ struct ContentView: UIViewRepresentable {
             }
             if message.name == "takePhoto" {
                 if let web = message.webView { openCamera(from: web) }
+                return
+            }
+            if message.name == "choosePhotos" {
+                if let web = message.webView { openPhotoLibrary(from: web) }
                 return
             }
             guard message.name == "savePhoto",
@@ -310,7 +387,9 @@ struct ContentView: UIViewRepresentable {
                 PHPhotoLibrary.shared().performChanges({
                     // simpan byte asli, bukan UIImage, agar EXIF GPS dan waktu ikut
                     let req = PHAssetCreationRequest.forAsset()
-                    req.addResource(with: .photo, data: data, options: nil)
+                    let options = PHAssetResourceCreationOptions()
+                    options.originalFilename = "GeoStamp-\(Date().timeIntervalSince1970).jpg"
+                    req.addResource(with: .photo, data: data, options: options)
                 })
             }
         }

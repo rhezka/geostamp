@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "VERSION"
       - "app/**"
       - "leaflet/**"
       - ".github/workflows/ios.yml"
@@ -16,20 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Siapkan aset web di dalam app
+      - name: Bundle web assets
         run: |
           mkdir -p app/Web
           cp index.html manifest.json sw.js exifr.min.js heic2any.min.js app/Web/
           cp icon-*.png app/Web/
           cp -R leaflet app/Web/leaflet
 
-      - name: Pasang XcodeGen
+      - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Buat proyek Xcode
+      - name: Generate Xcode project
         run: cd app && xcodegen generate
 
-      - name: Build tanpa tanda tangan
+      - name: Build unsigned app
         run: |
           cd app
           xcodebuild \
@@ -44,7 +45,7 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
 
-      - name: Bungkus jadi IPA
+      - name: Package IPA
         run: |
           mkdir -p Payload
           cp -R app/build/Build/Products/Release-iphoneos/GeoStamp.app Payload/
@@ -52,8 +53,6 @@ jobs:
           cp itunes-artwork-1024.png iTunesArtwork@2x
           VER=$(cat VERSION)
           zip -qry "GeoStamp-$VER.ipa" Payload iTunesArtwork iTunesArtwork@2x
-          cp "GeoStamp-$VER.ipa" GeoStamp.ipa
-          ls -la GeoStamp-*.ipa
 
       - uses: actions/upload-artifact@v4
         with:
