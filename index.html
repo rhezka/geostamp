@@ -1540,6 +1540,7 @@
       bridge.saveEnd(); return;
     }
     if(window.AndroidBridge?.saveImage){window.AndroidBridge.saveImage(b64);return;}
+    if(window.webkit?.messageHandlers?.saveBatchPhoto){window.webkit.messageHandlers.saveBatchPhoto.postMessage(b64);return;}
     if(window.webkit?.messageHandlers?.savePhoto){window.webkit.messageHandlers.savePhoto.postMessage(b64);return;}
     const a=document.createElement("a");a.href="data:image/jpeg;base64,"+b64;a.download="geostamp.jpg";a.click();
   }

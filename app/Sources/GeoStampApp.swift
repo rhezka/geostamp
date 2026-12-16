@@ -28,6 +28,7 @@ struct ContentView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "getLocation")
         config.userContentController.add(context.coordinator, name: "takePhoto")
         config.userContentController.add(context.coordinator, name: "choosePhotos")
+        config.userContentController.add(context.coordinator, name: "saveBatchPhoto")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
@@ -377,15 +378,19 @@ struct ContentView: UIViewRepresentable {
                 if let web = message.webView { openPhotoLibrary(from: web) }
                 return
             }
-            guard message.name == "savePhoto",
-                  let base64 = message.body as? String,
-                  let data = Data(base64Encoded: base64),
-                  let image = UIImage(data: data) else { return }
+            if message.name == "saveBatchPhoto", let base64 = message.body as? String {
+                savePhotoData(base64)
+                return
+            }
+            guard message.name == "savePhoto", let base64 = message.body as? String else { return }
+            savePhotoData(base64)
+        }
 
+        private func savePhotoData(_ base64: String) {
+            guard let data = Data(base64Encoded: base64) else { return }
             PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
                 guard status == .authorized || status == .limited else { return }
                 PHPhotoLibrary.shared().performChanges({
-                    // simpan byte asli, bukan UIImage, agar EXIF GPS dan waktu ikut
                     let req = PHAssetCreationRequest.forAsset()
                     let options = PHAssetResourceCreationOptions()
                     options.originalFilename = "GeoStamp-\(Date().timeIntervalSince1970).jpg"

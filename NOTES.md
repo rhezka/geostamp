@@ -279,6 +279,11 @@ sequential to avoid holding many full-resolution bitmaps in memory; all photos u
 shared map point, while each keeps its own EXIF date/time. Each result has its own Save
 button. Android/iOS native pickers send converted JPEGs through a local URL bridge.
 
+**16-12-2026, batch support follow-up.** Native Android and iOS photo pickers support up
+to ten selections. Photos are converted/served one at a time to avoid memory spikes; date
+and time are preserved per file, while location is shared across the batch. Results show
+one preview and Save button each. This release is version 1.5.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
