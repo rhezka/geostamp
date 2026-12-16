@@ -29,6 +29,19 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
 
+private class PhotoPathHandler(private val cacheDir: File) : WebViewAssetLoader.PathHandler {
+    override fun handle(path: String): WebResourceResponse? {
+        // Restrict the URI to a plain cache filename; do not permit path traversal.
+        val name = path.substringAfterLast('/')
+        if (name.isBlank() || name != path || name.contains("..")) return null
+        val file = File(cacheDir, name)
+        if (!file.isFile) return null
+        return try {
+            WebResourceResponse("image/jpeg", null, file.inputStream())
+        } catch (_: Exception) { null }
+    }
+}
+
 class MainActivity : androidx.activity.ComponentActivity() {
 
     private lateinit var web: WebView
@@ -64,6 +77,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/photo/", PhotoPathHandler(cacheDir))
             .build()
 
         web = WebView(this)
@@ -163,7 +177,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     val file = item.file ?: return@mapIndexedNotNull null
                     mapOf(
                         "name" to uris[i].lastPathSegment.orEmpty(),
-                        "url" to "http://127.0.0.1:$activePort/__photo/${file.name}",
+                        "url" to "https://appassets.androidplatform.net/photo/${file.name}",
                         "lat" to (item.lat as Any? ?: org.json.JSONObject.NULL), "lon" to (item.lon as Any? ?: org.json.JSONObject.NULL),
                         "millis" to (item.millis as Any? ?: org.json.JSONObject.NULL)
                     )
