@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.11">
+<meta name="app-version" content="1.12">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -82,7 +82,14 @@
              border-radius:14px; margin-top:12px; background:#0f1620; border:1px solid var(--line); }
   #thumbstrip { display:none; gap:10px; overflow-x:auto; padding:12px 1px 4px; scrollbar-width:none; }
   #thumbstrip::-webkit-scrollbar { display:none; }
-  .thumb { flex:0 0 68px; width:68px; margin:0; scroll-snap-align:start; }
+  .thumb { position:relative; flex:0 0 68px; width:68px; margin:0; scroll-snap-align:start; }
+  .thumb-main { width:68px; height:68px; min-height:68px; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
+  .thumb-main:active { transform:scale(.97); }
+  .thumb.selected img { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(59,130,246,.55); }
+  .thumb-remove { position:absolute; top:4px; right:4px; width:24px; height:24px; min-height:24px;
+                  padding:0; margin:0; border-radius:50%; background:rgba(5,8,12,.78); color:#fff;
+                  border:1px solid rgba(255,255,255,.35); font-size:16px; line-height:1; z-index:2; }
+  .thumb-remove:active { background:#b91c1c; transform:scale(.94); }
   .thumb img { display:block; width:68px; height:68px; object-fit:cover; border-radius:10px;
                border:1px solid var(--line); background:#0f1620; }
   .thumb figcaption { margin-top:5px; font-size:10px; line-height:1.2; color:var(--dim); text-align:center;
@@ -125,14 +132,14 @@
   #btnPlaces { margin-top:10px; flex-direction:row; align-items:center; justify-content:space-between; min-height:50px; }
   #btnPlaces .v::after { content:""; }
   .control-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-  .field { position:relative; min-width:0; }
-  .field > span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .field { position:relative; min-width:0; display:block; }
+  .field > span, .seg-field > span { display:block; margin:0 2px 7px; font-size:10.5px; line-height:1;
+                      letter-spacing:.09em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
   input[type=date], input[type=time], select { width:100%; height:54px; padding:10px 12px; border-radius:12px;
     border:1px solid #37455c; background:#222c3b; color:var(--txt); font-size:14px; font-family:inherit; appearance:none; }
   .size-field { display:flex; flex-direction:column; justify-content:center; min-width:0; height:54px;
                 padding:8px 12px 6px; border:1px solid #37455c; border-radius:12px; background:#222c3b; }
-  .size-field span { font-size:10px; color:var(--dim); text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
-  .size-field b { color:#fff; font-size:13px; }
+  .seg-field b { color:#fff; font-size:12px; letter-spacing:0; }
   .size-field input { width:100%; margin:4px 0 0; accent-color:var(--accent); }
   .actionbar { position:fixed; left:0; right:0; bottom:0; z-index:1500; max-width:744px; margin:0 auto;
                padding:11px 14px calc(env(safe-area-inset-bottom) + 11px);
@@ -152,6 +159,19 @@
   .batch-card img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; display:block; background:#05080c; }
   .batch-card .hint { margin-top:8px; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .batch-card button { min-height:46px; margin-top:9px; padding:10px 12px; font-size:14px; }
+  .viewer { position:fixed; inset:0; z-index:5000; display:none; align-items:center; justify-content:center; padding:14px; }
+  .viewer.show { display:flex; }
+  .viewer-backdrop { position:absolute; inset:0; background:rgba(3,6,10,.82); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  .viewer-card { position:relative; width:min(720px,100%); max-height:calc(100vh - 28px); overflow:auto; margin:0;
+                 background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:12px;
+                 box-shadow:0 24px 70px rgba(0,0,0,.55); }
+  .viewer-card img { display:block; width:100%; max-height:66vh; object-fit:contain; border-radius:14px; background:#05080c; }
+  .viewer-card figcaption { padding:10px 2px 0; }
+  #viewerTitle { font-size:14px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #viewerMeta { margin-top:5px; }
+  .viewer-actions { display:grid; grid-template-columns:1.2fr .8fr .8fr; gap:8px; margin-top:12px; }
+  .viewer-actions button { min-height:48px; margin:0; padding:10px 8px; font-size:14px; }
+  #outimg, .batch-card img { cursor:zoom-in; }
   .sheet { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end;
            padding:12px; z-index:3000; }
   .sheet.show { display:flex; }
@@ -161,6 +181,7 @@
   .rowline { display:flex; gap:8px; }
   .rowline button { margin-top:0; }
   .seg-field { min-width:0; }
+  .coord-mode-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
   .seg-field > span { display:block; margin:0 2px 7px; font-size:10.5px; line-height:1;
                       letter-spacing:.09em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
   .segmented { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; padding:4px;
@@ -188,7 +209,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.11</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.12</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -249,6 +270,14 @@
     <button class="picker" id="btnPlaces">
       <span class="k">Saved Places</span><span class="v" id="valPlaces">None yet</span>
     </button>
+    <div class="coord-mode-grid" style="margin-top:12px">
+      <div class="seg-field"><span id="coord-source-label">Coordinate source</span><div class="segmented" id="segCoordMode" role="group" aria-labelledby="coord-source-label">
+        <button type="button" data-value="map" class="active">Map point</button><button type="button" data-value="photo">Photo EXIF</button>
+      </div></div>
+      <div class="seg-field" id="radiusField"><span id="radius-label">Random radius</span><div class="segmented" id="segRadius" role="group" aria-labelledby="radius-label">
+        <button type="button" data-value="0" class="active">Off</button><button type="button" data-value="10">10m</button><button type="button" data-value="25">25m</button><button type="button" data-value="50">50m</button>
+      </div></div>
+    </div>
   </section>
 
   <section class="panel active" data-tabpanel="create" aria-labelledby="stamp-title">
@@ -273,7 +302,7 @@
       <div class="seg-field"><span id="zoom-label">Zoom</span><div class="segmented" id="segZoom" role="group" aria-labelledby="zoom-label">
         <button type="button" data-value="close">Close</button><button type="button" data-value="auto" class="active">Auto</button><button type="button" data-value="wide">Wide</button>
       </div></div>
-      <label class="size-field"><span>Size <b id="skalaval">100%</b></span><input id="skala" type="range" min="50" max="150" step="5" value="100"></label>
+      <div class="seg-field"><span id="size-label">Size · <b id="skalaval">100%</b></span><label class="size-field" aria-label="Stamp size"><input id="skala" type="range" min="50" max="150" step="5" value="100"></label></div>
     </div>
   </section>
 
@@ -288,11 +317,27 @@
   </section>
 </main>
 
-<div class="actionbar">
+<div class="actionbar" id="actionbar">
   <div id="err" class="err" role="status" aria-live="polite"></div>
   <button id="go" disabled>Create Stamp</button>
 </div>
 
+
+<div class="viewer" id="viewer" aria-hidden="true">
+  <div class="viewer-backdrop" data-close-viewer></div>
+  <figure class="viewer-card" role="dialog" aria-modal="true" aria-label="Photo preview">
+    <img id="viewerImg" alt="Stamped photo preview">
+    <figcaption>
+      <div id="viewerTitle"></div>
+      <div id="viewerMeta" class="hint"></div>
+      <div class="viewer-actions">
+        <button id="viewerSave" type="button">Save photo</button>
+        <button id="viewerEdit" type="button" class="ghost">Edit</button>
+        <button type="button" class="ghost" data-close-viewer>Close</button>
+      </div>
+    </figcaption>
+  </figure>
+</div>
 
 <script src="exifr.min.js"></script>
 <script src="leaflet/leaflet.js"></script>
@@ -477,6 +522,15 @@
   let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastFile = null, lastB64 = null;
   let photoBatch = [];
   let batchOutputs = [];
+  let activeTab = "create";
+  let coordMode = "map";
+  let randomRadius = 0;
+  let editingIndex = null;
+  let savedBatchItems = null;
+  let viewerIndex = null;
+  let viewerIsSource = false;
+  let selectedBatchIndex = 0;
+  let currentPhotoName = "Photo";
   let thumbURLs = [];
   let inBatch = false;
   let stampSizeManual = false;
@@ -535,6 +589,12 @@
     thumbURLs = [];
   }
 
+  function markSelectedThumb(){
+    document.querySelectorAll("#thumbstrip .thumb").forEach((el, i) => {
+      el.classList.toggle("selected", i === selectedBatchIndex);
+    });
+  }
+
   function renderThumbStrip(items){
     clearThumbStrip();
     if (!items || items.length < 2) return;
@@ -543,21 +603,95 @@
       const src = item.file instanceof Blob ? URL.createObjectURL(item.file) : item.url;
       if (!src) return;
       if (item.file instanceof Blob) thumbURLs.push(src);
-      const fig = document.createElement("figure");
-      fig.className = "thumb";
+      const fig = document.createElement("div");
+      fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "");
+      const main = document.createElement("button");
+      main.type = "button";
+      main.className = "thumb-main";
+      main.setAttribute("aria-label", "Select " + batchName(item, i));
       const img = document.createElement("img");
       img.alt = batchName(item, i);
       img.src = src;
       img.onerror = () => fig.remove();
+      main.appendChild(img);
+      main.addEventListener("click", () => selectBatchItem(i));
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "thumb-remove";
+      del.textContent = "×";
+      del.setAttribute("aria-label", "Remove " + batchName(item, i));
+      del.addEventListener("click", e => {
+        e.stopPropagation();
+        removeBatchItem(i);
+      });
       const cap = document.createElement("figcaption");
       cap.textContent = batchName(item, i);
       cap.title = cap.textContent;
-      fig.append(img, cap);
+      fig.append(main, del, cap);
       strip.appendChild(fig);
     });
     if (strip.children.length) strip.style.display = "flex";
     const preview = $("preview");
     if (preview) preview.style.display = items.length > 1 ? "none" : preview.style.display;
+  }
+
+  async function selectBatchItem(index){
+    const item = photoBatch[index];
+    if (!item) return;
+    selectedBatchIndex = index;
+    editingIndex = null;
+    savedBatchItems = null;
+    markSelectedThumb();
+    $("loading").textContent = "Loading photo…";
+    $("loading").style.display = "block";
+    $("go").disabled = true;
+    try {
+      const loaded = await decodeForBatch(item.file || item);
+      photo = loaded.image; photoURL = loaded.url;
+      currentPhotoName = batchName(item, index);
+      $("preview").src = loaded.url;
+      $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
+      $("afterpick").style.display = "flex";
+      if (item.date) setWhen(item.date);
+      const shared = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+      const point = effectivePoint(item, shared);
+      if (point){
+        await ensureAddressFor(point, shared);
+        setPoint(point.lat, point.lon);
+      }
+      if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
+    } catch (e) {
+      $("err").textContent = e.message || "Could not load selected photo.";
+    } finally {
+      $("loading").style.display = "none";
+      $("go").disabled = false;
+      updateActionBar();
+    }
+  }
+
+  function removeBatchItem(index){
+    if (index < 0 || index >= photoBatch.length) return;
+    photoBatch.splice(index, 1);
+    batchOutputs = [];
+    editingIndex = null;
+    savedBatchItems = null;
+    $("batch-results").replaceChildren();
+    $("batch-results").style.display = "none";
+    $("saveall").style.display = "none";
+    $("outcard").style.removeProperty("display");
+    $("outimg").style.display = "none";
+    $("save").style.display = "none";
+    $("exifinfo").style.display = "none";
+    updateResultBadge(0);
+    if (!photoBatch.length){
+      clearAll();
+      return;
+    }
+    selectedBatchIndex = Math.max(0, Math.min(index, photoBatch.length - 1));
+    renderThumbStrip(photoBatch);
+    $("photocount").textContent = `${photoBatch.length} photos selected`;
+    $("photocount").style.display = "block";
+    selectBatchItem(selectedBatchIndex);
   }
   let lat = null, lon = null, alamat = "", judul = "";
 
@@ -643,7 +777,7 @@
     const my = ++revSeq;
     const u = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=id&zoom=18"
             + "&lat=" + la.toFixed(6) + "&lon=" + lo.toFixed(6);
-    fetch(u).then(r => r.json()).then(j => {
+    return fetch(u).then(r => r.json()).then(j => {
       if (my !== revSeq) return;   // titik sudah pindah, abaikan respons basi
       const a = j.address || {};
       const kota = a.city || a.town || "";
@@ -674,6 +808,67 @@
         ? "Offline — address needs internet"
         : "Address unavailable";
     });
+  }
+
+  function offsetPoint(point, radiusMeters){
+    if (!radiusMeters) return { ...point };
+    const angle = Math.random() * Math.PI * 2;
+    const dist = radiusMeters * Math.sqrt(Math.random());
+    const dLat = (dist * Math.cos(angle)) / 111320;
+    const dLon = (dist * Math.sin(angle)) /
+      (111320 * Math.max(0.2, Math.cos(point.lat * Math.PI / 180)));
+    return { lat: point.lat + dLat, lon: point.lon + dLon };
+  }
+
+  function effectivePoint(item, shared){
+    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)){
+      return { lat:item.gps.lat, lon:item.gps.lon };
+    }
+    if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
+    return coordMode === "map" && randomRadius > 0
+      ? offsetPoint(shared, randomRadius)
+      : { lat:shared.lat, lon:shared.lon };
+  }
+
+  async function ensureAddressFor(point, shared){
+    if (!point) return;
+    lat = point.lat; lon = point.lon;
+    const nearShared = shared &&
+      Math.abs(point.lat - shared.lat) < 0.002 &&
+      Math.abs(point.lon - shared.lon) < 0.002;
+    if (nearShared && alamat) return;
+    await reverse(point.lat, point.lon);
+  }
+
+  function offsetPoint(point, radiusMeters){
+    if (!radiusMeters) return { ...point };
+    const angle = Math.random() * Math.PI * 2;
+    const dist = radiusMeters * Math.sqrt(Math.random());
+    const dLat = (dist * Math.cos(angle)) / 111320;
+    const dLon = (dist * Math.sin(angle)) /
+      (111320 * Math.max(0.2, Math.cos(point.lat * Math.PI / 180)));
+    return { lat: point.lat + dLat, lon: point.lon + dLon };
+  }
+
+  function effectivePoint(item, shared){
+    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)){
+      return { lat:item.gps.lat, lon:item.gps.lon };
+    }
+    if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
+    return coordMode === "map" && randomRadius > 0
+      ? offsetPoint(shared, randomRadius)
+      : { lat:shared.lat, lon:shared.lon };
+  }
+
+  async function ensureAddressFor(point, shared){
+    if (!point) return;
+    lat = point.lat; lon = point.lon;
+    const nearShared = shared &&
+      Math.abs(point.lat - shared.lat) < 0.002 &&
+      Math.abs(point.lon - shared.lon) < 0.002;
+    if (nearShared && alamat) return;
+    await reverse(point.lat, point.lon);
+    lat = point.lat; lon = point.lon;
   }
 
   map.on("click", e => setPoint(e.latlng.lat, e.latlng.lng));
@@ -789,10 +984,11 @@
     $("go").disabled = true;
     $("err").textContent = "";
 
-    const selesai = () => { $("loading").style.display = "none"; $("go").disabled = false; };
+    const selesai = () => { $("loading").style.display = "none"; updateActionBar(); };
 
     const pakai = (img, url) => {
       photo = img;
+      currentPhotoName = f.name || "Photo";
       photoURL = url || null;
       $("preview").src = url || $("preview").src;
       $("preview").style.display = "block";
@@ -867,6 +1063,7 @@
     const im = new Image();
     im.onload = () => {
       photo = im;
+      currentPhotoName = "Camera photo";
       photoURL = url;
       $("preview").src = url;
       $("preview").style.display = "block";
@@ -1190,7 +1387,30 @@
     if (empty) empty.style.display = count ? "none" : "block";
   }
 
+  function updateActionBar(){
+    const bar = $("actionbar");
+    const btn = $("go");
+    if (!bar || !btn) return;
+    if (activeTab === "location"){
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    if (activeTab === "results"){
+      btn.disabled = !batchOutputs.length;
+      btn.textContent = batchOutputs.length > 1
+        ? `Save all ${batchOutputs.length} photos`
+        : batchOutputs.length === 1 ? "Save photo" : "No results yet";
+    } else {
+      btn.disabled = !photo && !photoBatch.length;
+      btn.textContent = photoBatch.length > 1
+        ? `Create ${photoBatch.length} Stamps`
+        : "Create Stamp";
+    }
+  }
+
   function switchTab(name){
+    activeTab = name;
     document.querySelectorAll("[data-tab]").forEach(b => {
       b.classList.toggle("active", b.dataset.tab === name);
     });
@@ -1201,11 +1421,14 @@
       setTimeout(() => map.invalidateSize({ animate:false }), 60);
     }
     window.scrollTo({ top:0 });
+    updateActionBar();
   }
 
   document.querySelectorAll("[data-tab]").forEach(b => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
+  updateResultBadge(0);
+  updateActionBar();
 
   $("segGaya").addEventListener("click", e => {
     const btn = e.target.closest("button");
@@ -1222,6 +1445,48 @@
     if (!btn) return;
     $("posisi").value = btn.dataset.value;
     syncSegmented("segPosisi", btn.dataset.value);
+  });
+
+  $("segCoordMode").addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    coordMode = btn.dataset.value;
+    syncSegmented("segCoordMode", coordMode);
+    const radius = $("radiusField");
+    radius.style.opacity = coordMode === "map" ? "1" : ".45";
+    radius.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+    if (coordMode === "photo" && photoBatch[0]?.gps){
+      setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
+      map.setView([photoBatch[0].gps.lat, photoBatch[0].gps.lon], 17);
+    }
+  });
+
+  $("segRadius").addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    randomRadius = Number(btn.dataset.value) || 0;
+    syncSegmented("segRadius", btn.dataset.value);
+  });
+
+  $("segCoordMode").addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    coordMode = btn.dataset.value;
+    syncSegmented("segCoordMode", coordMode);
+    const radiusField = $("radiusField");
+    radiusField.style.opacity = coordMode === "map" ? "1" : ".45";
+    radiusField.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+    if (coordMode === "photo" && photoBatch[0]?.gps){
+      setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
+      map.setView([photoBatch[0].gps.lat, photoBatch[0].gps.lon], 17);
+    }
+  });
+
+  $("segRadius").addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    randomRadius = Number(btn.dataset.value) || 0;
+    syncSegmented("segRadius", btn.dataset.value);
   });
 
   $("segZoom").addEventListener("click", e => {
@@ -1255,6 +1520,7 @@
 
   function clearAll(){
     photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = []; batchOutputs = [];
+    selectedBatchIndex = 0; currentPhotoName = "Photo"; editingIndex = null; savedBatchItems = null;
     clearThumbStrip();
     $("photocount").style.display = "none";
     $("photocount").textContent = "";
@@ -1283,6 +1549,7 @@
     $("useloc").style.display = "none";
     $("outcard").style.removeProperty("display");
     updateResultBadge(0);
+    updateActionBar();
   }
   $("clear").addEventListener("click", clearAll);
 
@@ -1595,8 +1862,20 @@
       $("outcard").style.removeProperty("display");
       $("save").style.display = "block";
       $("saveall").style.display = "none";
-      batchOutputs = [];
-      updateResultBadge(1);
+      if (editingIndex == null && lastB64){
+        batchOutputs = [{
+          name: currentPhotoName || "Photo",
+          b64: lastB64,
+          itemIndex: photoBatch.length === 1 ? 0 : -1,
+          point: { lat, lon },
+          date: when.dt,
+          size: Number($("skala").value),
+          source: photoBatch[0]?.source || "library",
+          coordMode, randomRadius,
+          style: gaya, position: posisi, zoom: zoomMode
+        }];
+      }
+      updateResultBadge(Math.max(1, batchOutputs.length));
     }
     $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
     if (!inBatch) switchTab("results");
@@ -1604,6 +1883,7 @@
   }
 
   async function loadPhotoBatch(files){
+    selectedBatchIndex = 0;
     photoBatch = [];
     $("batch-results").replaceChildren();
     $("batch-results").style.display = "none";
@@ -1630,6 +1910,7 @@
       $("afterpick").style.display = "flex";
       $("loading").style.display = "none";
       $("go").disabled = false;
+      currentPhotoName = batchName(photoBatch[0], 0);
       setStampSize(autoSizeFor(first.image, "library"));
       $("photocount").textContent = `${photoBatch.length} photos selected`;
       $("photocount").style.display = "block";
@@ -1663,6 +1944,7 @@
       const raw = atob(b64json);
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
+      selectedBatchIndex = 0;
       photoBatch = items.map((it, i) => ({
         url: it.url,
         name: it.name || `photo-${i+1}.jpg`,
@@ -1674,6 +1956,7 @@
       const first = await decodeForBatch(photoBatch[0]);
       photo = first.image; photoURL = first.url;
       $("go").disabled = false;
+      currentPhotoName = batchName(photoBatch[0], 0);
       setStampSize(autoSizeFor(first.image, photoBatch[0].source || "library"));
       $("preview").src = first.url; $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
       $("afterpick").style.display = "flex";
@@ -1697,6 +1980,7 @@
       }
     } catch(e){
       $("go").disabled = photoBatch.length === 0;
+      updateActionBar();
       $("err").textContent=e.message||"Could not read selected photos.";
     }
   };
@@ -1737,26 +2021,249 @@
     return {image,url};
   }
 
+  function fmtViewerDate(d){
+    if (!d) return "";
+    const x = d instanceof Date ? d : new Date(d);
+    if (Number.isNaN(x.getTime())) return "";
+    const p2 = n => String(n).padStart(2,"0");
+    return `${HARI[x.getDay()]}, ${x.getDate()} ${BULAN[x.getMonth()]} ${x.getFullYear()} ${p2(x.getHours())}:${p2(x.getMinutes())}`;
+  }
+
+  function closeViewer(){
+    const viewer = $("viewer");
+    viewer.classList.remove("show");
+    viewer.setAttribute("aria-hidden", "true");
+    viewerIndex = null;
+    viewerIsSource = false;
+  }
+
+  function openViewer(index){
+    const out = batchOutputs[index];
+    if (!out?.b64) return;
+    viewerIndex = index;
+    viewerIsSource = false;
+    $("viewerImg").src = "data:image/jpeg;base64," + out.b64;
+    $("viewerTitle").textContent = out.name || "Stamped photo";
+    const bits = [];
+    if (out.point && gpsValid(out.point.lat, out.point.lon))
+      bits.push("Lat " + fmt(out.point.lat) + ", Long " + fmt(out.point.lon));
+    if (out.size) bits.push(out.size + "%");
+    const dateText = fmtViewerDate(out.date);
+    if (dateText) bits.push(dateText);
+    $("viewerMeta").textContent = bits.join(" · ");
+    $("viewerSave").style.display = "";
+    $("viewerEdit").style.display = "";
+    $("viewerEdit").textContent = "Edit";
+    const viewer = $("viewer");
+    viewer.classList.add("show");
+    viewer.setAttribute("aria-hidden", "false");
+  }
+
+  function openSourceViewer(){
+    const src = $("preview").src || photoURL;
+    if (!src || !photo) return;
+    viewerIndex = null;
+    viewerIsSource = true;
+    $("viewerImg").src = src;
+    $("viewerTitle").textContent = currentPhotoName || "Photo";
+    const bits = [];
+    if (gpsValid(lat, lon)) bits.push("Lat " + fmt(lat) + ", Long " + fmt(lon));
+    const dateText = fmtViewerDate(parseWhen()?.dt);
+    if (dateText) bits.push(dateText);
+    $("viewerMeta").textContent = bits.join(" · ");
+    $("viewerSave").style.display = "none";
+    $("viewerEdit").textContent = "Change photo";
+    $("viewerEdit").style.display = "";
+    const viewer = $("viewer");
+    viewer.classList.add("show");
+    viewer.setAttribute("aria-hidden", "false");
+  }
+
+  function renderBatchCards(){
+    const results = $("batch-results");
+    results.replaceChildren();
+    if (batchOutputs.length <= 1){
+      results.style.display = "none";
+      $("saveall").style.display = "none";
+      return;
+    }
+    results.style.display = "flex";
+    batchOutputs.forEach((o, index) => {
+      const card = document.createElement("div");
+      card.className = "card batch-card";
+      const im = document.createElement("img");
+      im.src = "data:image/jpeg;base64," + o.b64;
+      im.alt = o.name || "Stamped photo";
+      im.addEventListener("click", () => openViewer(index));
+      const label = document.createElement("div");
+      label.className = "hint";
+      label.textContent = o.name || `Photo ${index + 1}`;
+      label.title = label.textContent;
+      const save = document.createElement("button");
+      save.textContent = "Save photo";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        save.textContent = "Saving…";
+        const ok = await saveBatchImage(o.b64, o.name);
+        save.textContent = ok ? "Saved" : "Retry save";
+        save.disabled = false;
+        setTimeout(() => { save.textContent = "Save photo"; }, 1600);
+      });
+      card.append(im, label, save);
+      results.appendChild(card);
+    });
+    $("saveall").style.display = "block";
+    $("saveall").disabled = false;
+    $("saveall").textContent = "Save all photos";
+  }
+
+  async function editResult(index){
+    const out = batchOutputs[index];
+    if (!out) return;
+    closeViewer();
+    editingIndex = index;
+    savedBatchItems = photoBatch.length ? photoBatch : null;
+    const item = out.itemIndex >= 0 ? (savedBatchItems || photoBatch)[out.itemIndex] : null;
+    try {
+      if (item){
+        photoBatch = [item];
+        const loaded = await decodeForBatch(item.file || item);
+        photo = loaded.image; photoURL = loaded.url;
+        $("preview").src = loaded.url;
+        $("preview").style.display = "block";
+      } else {
+        photoBatch = [];
+      }
+      if (out.style){
+        $("gaya").value = out.style;
+        syncSegmented("segGaya", out.style);
+        setBasemap(out.style);
+      }
+      if (out.position){
+        $("posisi").value = out.position;
+        syncSegmented("segPosisi", out.position);
+      }
+      if (out.zoom){
+        zoomMode = out.zoom;
+        syncSegmented("segZoom", out.zoom);
+      }
+      if (out.coordMode){
+        coordMode = out.coordMode;
+        syncSegmented("segCoordMode", coordMode);
+        const rf = $("radiusField");
+        rf.style.opacity = coordMode === "map" ? "1" : ".45";
+        rf.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+      }
+      if (out.randomRadius !== undefined){
+        randomRadius = Number(out.randomRadius) || 0;
+        syncSegmented("segRadius", String(randomRadius));
+      }
+      if (out.date) setWhen(out.date instanceof Date ? out.date : new Date(out.date));
+      if (out.point && gpsValid(out.point.lat, out.point.lon)) setPoint(out.point.lat, out.point.lon);
+      setStampSize(out.size || autoSizeFor(photo, item?.source || "library"));
+      currentPhotoName = out.name || currentPhotoName;
+      $("afterpick").style.display = "flex";
+      switchTab("create");
+      updateActionBar();
+    } catch (e) {
+      editingIndex = null;
+      savedBatchItems = null;
+      $("err").textContent = e.message || "Could not load photo for editing.";
+    }
+  }
+
+  function finishEditIfNeeded(b64){
+    if (editingIndex == null) return b64;
+    const idx = editingIndex;
+    editingIndex = null;
+    if (b64 && batchOutputs[idx]){
+      const whenNow = parseWhen();
+      batchOutputs[idx] = {
+        ...batchOutputs[idx], b64,
+        point:{ lat, lon },
+        date: whenNow?.dt || batchOutputs[idx].date,
+        size: Number($("skala").value),
+        style: $("gaya").value, position: $("posisi").value, zoom: zoomMode,
+        coordMode, randomRadius
+      };
+    }
+    if (savedBatchItems && savedBatchItems.length){
+      photoBatch = savedBatchItems;
+      selectedBatchIndex = Math.max(0, Math.min(idx, photoBatch.length - 1));
+      renderThumbStrip(photoBatch);
+      markSelectedThumb();
+    }
+    savedBatchItems = null;
+    if (batchOutputs.length > 1) renderBatchCards();
+    updateResultBadge(batchOutputs.length);
+    if (b64) switchTab("results");
+    updateActionBar();
+    return b64;
+  }
+
+  $("viewerSave").addEventListener("click", async () => {
+    const btn = $("viewerSave");
+    let ok = false;
+    if (!viewerIsSource && viewerIndex != null && batchOutputs[viewerIndex]){
+      btn.disabled = true; btn.textContent = "Saving…";
+      ok = await saveBatchImage(batchOutputs[viewerIndex].b64, batchOutputs[viewerIndex].name);
+    }
+    btn.textContent = ok ? "Saved" : "Retry save";
+    btn.disabled = false;
+    setTimeout(() => { btn.textContent = "Save photo"; }, 1600);
+  });
+
+  $("viewerEdit").addEventListener("click", () => {
+    if (viewerIsSource){
+      closeViewer();
+      choosePhoto("file");
+    } else if (viewerIndex != null) {
+      editResult(viewerIndex);
+    }
+  });
+
+  document.querySelectorAll("[data-close-viewer]").forEach(el => {
+    el.addEventListener("click", closeViewer);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && $("viewer").classList.contains("show")) closeViewer();
+  });
+  $("outimg").addEventListener("click", () => {
+    if (batchOutputs.length === 1) openViewer(0);
+  });
+  $("preview").addEventListener("click", openSourceViewer);
+
   async function render(){
     if(photoBatch.length===1){
       const item=photoBatch[0];
-      if(item.date)setWhen(item.date);
-      if(item.gps){lat=item.gps.lat;lon=item.gps.lon;}
+      if(item.date && editingIndex == null)setWhen(item.date);
+      if(item.gps && (coordMode === "photo" || editingIndex == null)){lat=item.gps.lat;lon=item.gps.lon;}
       if(!photo && item.url){
         const loaded=await decodeForBatch(item); photo=loaded.image; photoURL=loaded.url;
         $("preview").src=loaded.url; $("preview").style.display="block";
       }
-      return renderSingle();
+      if(photo && !stampSizeManual && editingIndex == null) setStampSize(autoSizeFor(photo, item.source || "library"));
+      const b64 = await renderSingle();
+      return finishEditIfNeeded(b64);
     }
-    if(photoBatch.length===0)return renderSingle();
-    if(lat===null){$("err").textContent="Set one location for this batch first.";switchTab("location");return;}
+    if(photoBatch.length===0){
+      const b64 = await renderSingle();
+      return finishEditIfNeeded(b64);
+    }
+    const sharedPoint = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+    const needsSharedPoint = coordMode === "map" ||
+      photoBatch.some(item => !gpsValid(item.gps?.lat, item.gps?.lon));
+    if(needsSharedPoint && !sharedPoint){
+      $("err").textContent="Set one location for this batch first.";
+      switchTab("location");
+      return;
+    }
     const manual={date:$("tgl").value,time:$("jam").value};
     const results=$("batch-results"); results.replaceChildren(); results.style.display="flex";
     $("outimg").style.display="none"; $("save").style.display="none";
     $("outcard").style.removeProperty("display"); $("go").disabled=true;
     const outputs=[];
     const failures=[];
-    const sharedPoint={lat,lon};
     inBatch = true;
     try {
       for(let i=0;i<photoBatch.length;i++){
@@ -1770,10 +2277,21 @@
           photo=loaded.image; photoURL=loaded.url;
           if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
           if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
+          const point = effectivePoint(item, sharedPoint);
+          if (!point) throw new Error("No location available for " + batchName(item, i));
+          lat = point.lat; lon = point.lon;
+          await ensureAddressFor(point, sharedPoint);
+          lat = point.lat; lon = point.lon;
+          const outDate = item.date ? new Date(item.date) : parseWhen()?.dt;
+          const outSize = Number($("skala").value);
           lastB64=null;
-          lat=sharedPoint.lat; lon=sharedPoint.lon;
           const b64=await renderSingle();
-          if(b64) outputs.push({name:batchName(item, i), b64});
+          if(b64) outputs.push({
+            name:batchName(item, i), b64, itemIndex:i,
+            point:{...point}, date:outDate, size:outSize,
+            source:item.source || "library", coordMode, randomRadius,
+            style:$("gaya").value, position:$("posisi").value, zoom:zoomMode
+          });
           else failures.push(batchName(item, i));
         } catch (e) {
           console.warn("Batch item failed", item, e);
@@ -1784,22 +2302,7 @@
         }
       }
       batchOutputs = outputs;
-      results.replaceChildren();
-      for(const o of outputs){
-        const card=document.createElement("div");card.className="card batch-card";
-        const im=document.createElement("img"); im.src="data:image/jpeg;base64,"+o.b64; im.alt=o.name;
-        const label=document.createElement("div");label.className="hint";label.textContent=o.name;label.title=o.name;
-        const save=document.createElement("button");save.textContent="Save photo";
-        save.onclick=async () => {
-          save.disabled = true;
-          save.textContent = "Saving…";
-          const ok = await saveBatchImage(o.b64, o.name);
-          save.textContent = ok ? "Saved" : "Retry save";
-          save.disabled = false;
-          setTimeout(() => { save.textContent = "Save photo"; }, 1600);
-        };
-        card.append(im,label,save);results.appendChild(card);
-      }
+      renderBatchCards();
       $("outimg").style.display="none"; $("save").style.display="none";
       $("saveall").style.display = outputs.length > 1 ? "block" : "none";
       $("saveall").disabled = false;
@@ -1815,7 +2318,7 @@
       inBatch = false;
       photo=null; photoURL=null;
       $("outimg").style.display="none"; $("save").style.display="none";
-      $("go").disabled=false; $("go").textContent=`Create ${photoBatch.length} Stamps`;
+      updateActionBar();
     }
   }
   function b64ToBlob(b64){
@@ -1955,11 +2458,12 @@
   }
 
   $("go").addEventListener("click", () => {
+    if (activeTab === "results"){ saveAllBatch(); return; }
     render().catch(e => {
       console.error(e);
       console.error(e);
       $("err").textContent = "Could not create the stamp. " + (e && e.message ? e.message : "Try again.");
-      $("go").textContent = "Create Stamp";
+      updateActionBar();
     });
   });
 

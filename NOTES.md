@@ -325,6 +325,17 @@ segmented buttons, and 14–16 px control text. Settings moved to comfortable tw
 rows, the map and preview gained breathing room, and the sticky action remains one tap
 away. Batch behaviour and auto-sizing from 1.10 are unchanged.
 
+**17-12-2026, result viewer and coordinate source (1.12).** Results now open in a preview
+viewer with Save and Edit; editing reloads that source photo into Create and replaces only
+that result. Batch coordinates can use one shared map point (optionally jittered within
+0/10/25/50 m) or each photo's own EXIF GPS, falling back to the shared point when needed.
+Selected batch thumbnails can be reselected or removed. The sticky bottom action is
+contextual: Create on the Create tab, hidden on Location, and Save all/Save on Results
+instead of a second save button. All field labels, including Size, use the same small
+title style. Verified in Chromium with mixed portrait/landscape files, radius jitter,
+EXIF-mode distinct coordinates/times, viewer/edit flow, thumbnail removal, and no console
+errors.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
