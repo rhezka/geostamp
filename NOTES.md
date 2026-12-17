@@ -298,6 +298,12 @@ shorter map, segmented map controls, a sticky create action, and a horizontal re
 Fixed the native-batch crash where results read `item.file.name` even though native items
 carry a URL and name. One failed batch item no longer discards successful results.
 
+**17-12-2026, main tabs (1.8).** Split the compact page into Create, Location, and Results
+tabs in the sticky header. Create holds photos and stamp settings; Location holds search,
+map, coordinates, and saved places; Results holds the finished image or batch tray and a
+badge count. Missing GPS now guides the user straight to Location, and a finished stamp
+opens Results. Leaflet is invalidated when the map tab becomes visible.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

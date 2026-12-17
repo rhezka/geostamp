@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.7">
+<meta name="app-version" content="1.8">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -25,10 +25,21 @@
   body { margin:0; background:var(--bg); color:var(--txt);
          font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
          padding:0 0 96px; letter-spacing:-.01em; }
-  header { min-height:calc(env(safe-area-inset-top) + 54px); padding:env(safe-area-inset-top) 14px 8px;
-           display:flex; align-items:center; justify-content:space-between; gap:12px;
-           background:rgba(11,15,20,.94); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  header { background:rgba(11,15,20,.94); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
            border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1200; }
+  .appbar { display:flex; align-items:center; justify-content:space-between; gap:12px;
+            min-height:54px; padding:calc(env(safe-area-inset-top) + 7px) 14px 6px; }
+  .tabs { display:flex; gap:4px; margin:0 12px 10px; padding:3px;
+          background:#0d141d; border:1px solid var(--line); border-radius:999px; }
+  .tabs button { flex:1 1 0; width:auto; min-height:36px; margin:0; padding:7px 8px; border-radius:999px;
+                 background:transparent; color:var(--dim); font-size:13px; font-weight:650;
+                 display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+  .tabs button.active { background:#263650; color:#fff; box-shadow:0 1px 5px rgba(0,0,0,.35); }
+  .tab-badge { display:none; align-items:center; justify-content:center; min-width:19px; height:19px;
+               padding:0 5px; border-radius:999px; background:var(--accent); color:#fff;
+               font-size:11px; font-weight:750; line-height:1; }
+  [data-tabpanel] { display:none !important; }
+  [data-tabpanel].active { display:block !important; }
   .brand { display:flex; align-items:center; gap:10px; min-width:0; }
   header img { width:34px; height:34px; border-radius:9px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
   .titles { display:flex; flex-direction:column; gap:2px; min-width:0; }
@@ -172,18 +183,25 @@
 </head>
 <body>
 <header>
-  <div class="brand">
-    <img src="icon-180.png" alt="">
-    <div class="titles">
-      <h1>GeoStamp</h1>
-      <div class="by">by rhezka · v<span id="ver">1.7</span></div>
+  <div class="appbar">
+    <div class="brand">
+      <img src="icon-180.png" alt="">
+      <div class="titles">
+        <h1>GeoStamp</h1>
+        <div class="by">by rhezka · v<span id="ver">1.8</span></div>
+      </div>
     </div>
+    <div id="netstat" class="netstat">●</div>
   </div>
-  <div id="netstat" class="netstat">●</div>
+  <nav class="tabs" aria-label="Main">
+    <button type="button" data-tab="create" class="active">Create</button>
+    <button type="button" data-tab="location">Location</button>
+    <button type="button" data-tab="results">Results <span id="resultBadge" class="tab-badge">0</span></button>
+  </nav>
 </header>
 
 <main class="shell">
-  <section class="panel" aria-labelledby="photos-title">
+  <section class="panel active" data-tabpanel="create" aria-labelledby="photos-title">
     <div class="panel-head">
       <h2 id="photos-title"><span class="step">1</span>Photos</h2>
       <span id="photocount" style="display:none"></span>
@@ -208,7 +226,7 @@
     <img id="preview" alt="Selected photo preview">
   </section>
 
-  <section class="panel" aria-labelledby="location-title">
+  <section class="panel" data-tabpanel="location" aria-labelledby="location-title">
     <div class="panel-head">
       <h2 id="location-title"><span class="step">2</span>Location</h2>
       <span class="panel-note">One point for every photo</span>
@@ -233,7 +251,7 @@
     </button>
   </section>
 
-  <section class="panel" aria-labelledby="stamp-title">
+  <section class="panel active" data-tabpanel="create" aria-labelledby="stamp-title">
     <div class="panel-head"><h2 id="stamp-title"><span class="step">3</span>Stamp</h2></div>
     <select id="gaya" hidden>
       <option value="satelit" selected>Satellite</option>
@@ -259,11 +277,12 @@
     </div>
   </section>
 
-  <section class="panel" id="outcard" style="display:none" aria-labelledby="results-title">
+  <section class="panel" id="outcard" data-tabpanel="results" aria-labelledby="results-title">
     <div class="panel-head"><h2 id="results-title"><span class="step">4</span>Result</h2></div>
     <img id="outimg" alt="">
     <button id="save" style="display:none">Save to Photos</button>
     <div class="hint" id="exifinfo" style="display:none"></div>
+    <div id="no-results" class="hint">No stamped photos yet. Create one from the Create tab.</div>
     <div id="batch-results"></div>
   </section>
 </main>
@@ -715,7 +734,8 @@
     $("loading").textContent = "Loading photo…";
     $("loading").style.display = "block";
     $("preview").style.display = "none";
-    $("outcard").style.display = "none";
+    $("outcard").style.removeProperty("display");
+    updateResultBadge(0);
     $("batch-results").replaceChildren();
     $("go").disabled = true;
     $("err").textContent = "";
@@ -846,6 +866,7 @@
     } else {
       $("addr").textContent = "No location in this photo";
       $("useloc").style.display = "block";
+      switchTab("location");
     }
 
     const t = o.DateTimeOriginal || o.CreateDate || o.ModifyDate;
@@ -868,6 +889,7 @@
     } else {
       $("addr").textContent = "No location in this photo";
       $("useloc").style.display = "block";
+      switchTab("location");
     }
     if (typeof millis === "number" && isFinite(millis)){
       const d = new Date(millis);
@@ -1107,6 +1129,33 @@
     });
   }
 
+  function updateResultBadge(count){
+    const badge = $("resultBadge");
+    if (badge){
+      badge.textContent = String(count);
+      badge.style.display = count ? "inline-flex" : "none";
+    }
+    const empty = $("no-results");
+    if (empty) empty.style.display = count ? "none" : "block";
+  }
+
+  function switchTab(name){
+    document.querySelectorAll("[data-tab]").forEach(b => {
+      b.classList.toggle("active", b.dataset.tab === name);
+    });
+    document.querySelectorAll("[data-tabpanel]").forEach(panel => {
+      panel.classList.toggle("active", panel.dataset.tabpanel === name);
+    });
+    if (name === "location"){
+      setTimeout(() => map.invalidateSize({ animate:false }), 60);
+    }
+    window.scrollTo({ top:0 });
+  }
+
+  document.querySelectorAll("[data-tab]").forEach(b => {
+    b.addEventListener("click", () => switchTab(b.dataset.tab));
+  });
+
   $("segGaya").addEventListener("click", e => {
     const btn = e.target.closest("button");
     if (!btn) return;
@@ -1180,7 +1229,8 @@
     $("coordtext").textContent = "";
     $("addr").textContent = "";
     $("useloc").style.display = "none";
-    $("outcard").style.display = "none";
+    $("outcard").style.removeProperty("display");
+    updateResultBadge(0);
   }
   $("clear").addEventListener("click", clearAll);
 
@@ -1373,7 +1423,11 @@
     lastB64 = null;
     $("err").textContent = "";
     if (!photo) { $("err").textContent = "Choose a photo first."; return; }
-    if (lat === null) { $("err").textContent = "Set the location point first."; return; }
+    if (lat === null) {
+      $("err").textContent = "Set the location point first.";
+      if (!inBatch) switchTab("location");
+      return;
+    }
     const when = parseWhen();
     if (!when) { $("err").textContent = "Select date and time."; return; }
 
@@ -1486,10 +1540,12 @@
     lastCanvas = canvas;
     await applyExif(canvas, when);
     if (!inBatch){
-      $("outcard").style.display = "block";
+      $("outcard").style.removeProperty("display");
       $("save").style.display = "block";
+      updateResultBadge(1);
     }
     $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
+    if (!inBatch) switchTab("results");
     return lastB64;
   }
 
@@ -1529,6 +1585,7 @@
         map.setView([photoBatch[0].gps.lat,photoBatch[0].gps.lon],17);
       } else {
         $("addr").textContent="No location in first photo — set one shared point manually";
+        switchTab("location");
       }
       if (photoBatch[0].date) setWhen(photoBatch[0].date);
     } catch (e){
@@ -1571,6 +1628,9 @@
       if (photoBatch[0].gps){
         lat=photoBatch[0].gps.lat; lon=photoBatch[0].gps.lon;
         setPoint(lat,lon); map.setView([lat,lon],17);
+      } else if (photoBatch.length > 1){
+        switchTab("location");
+        setTimeout(() => map.invalidateSize({ animate:false }), 60);
       }
       if (photoBatch[0].date) setWhen(photoBatch[0].date);
       if (photoBatch.length === 1) {
@@ -1628,11 +1688,11 @@
       return renderSingle();
     }
     if(photoBatch.length===0)return renderSingle();
-    if(lat===null){$("err").textContent="Set one location for this batch first.";return;}
+    if(lat===null){$("err").textContent="Set one location for this batch first.";switchTab("location");return;}
     const manual={date:$("tgl").value,time:$("jam").value};
     const results=$("batch-results"); results.replaceChildren(); results.style.display="flex";
     $("outimg").style.display="none"; $("save").style.display="none";
-    $("outcard").style.display="block"; $("go").disabled=true;
+    $("outcard").style.removeProperty("display"); $("go").disabled=true;
     const outputs=[];
     const failures=[];
     const sharedPoint={lat,lon};
@@ -1673,9 +1733,11 @@
       $("outimg").style.display="none"; $("save").style.display="none";
       $("exifinfo").style.display="none";
       $("loading").style.display="none";
+      updateResultBadge(outputs.length);
       if (failures.length){
         $("err").textContent = `${outputs.length} created; ${failures.length} failed: ${failures.slice(0,3).join(", ")}${failures.length>3 ? "…" : ""}`;
       }
+      if (outputs.length) switchTab("results");
     } finally {
       inBatch = false;
       photo=null; photoURL=null;
