@@ -349,6 +349,15 @@ not a fixed ring). Selected thumbnails can be reselected, previewed, or removed;
 viewers support previous/next buttons, swipe, and arrow keys. Stale async photo loads are
 token-guarded after Clear, and a single render waits for its address lookup before drawing.
 
+**17-12-2026, exact-duplicate points and centred landscape (1.13.1).** Batch Photo EXIF is
+now the default. Results record whether their point came from EXIF, the shared map point,
+or a fallback scatter; when several photos lack GPS, their shared fallback is scattered
+inside the selected radius instead of repeating one coordinate exactly. Android photo
+picker reads use `setRequireOriginal` plus MediaStore fallbacks so picker copies do not
+strip per-photo GPS. Landscape stamp panels are centred horizontally and width-capped
+from photo height. Clear now invalidates stale async photo loads, thumbnails open the
+source viewer, and the result viewer supports previous/next buttons, swipe, and arrow keys.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

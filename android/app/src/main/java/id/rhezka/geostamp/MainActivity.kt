@@ -219,13 +219,22 @@ class MainActivity : androidx.activity.ComponentActivity() {
         var exifDate: String? = null
         var exifOffset: String? = null
 
-        try {
-            contentResolver.openInputStream(source)?.use { input ->
-                temp.outputStream().use { output -> input.copyTo(output) }
-            } ?: return Picked(null, null, null, null)
-        } catch (e: Exception) {
-            return Picked(null, null, null, null)
+        // Photo Picker may hand back a redacted copy. Asking for the original URI is
+        // what lets ExifInterface see the embedded GPS when permission has been granted.
+        val originalSource = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try { MediaStore.setRequireOriginal(source) } catch (e: Exception) { source }
+        } else source
+
+        var copied = false
+        for (candidate in listOf(originalSource, source).distinct()) {
+            try {
+                contentResolver.openInputStream(candidate)?.use { input ->
+                    temp.outputStream().use { output -> input.copyTo(output) }
+                } ?: continue
+                if (temp.length() > 0) { copied = true; break }
+            } catch (e: Exception) { /* try the next candidate */ }
         }
+        if (!copied) return Picked(null, null, null, null)
 
         try {
             val exif = ExifInterface(temp.absolutePath)
@@ -255,25 +264,38 @@ class MainActivity : androidx.activity.ComponentActivity() {
         // Sebagian foto Samsung menyimpan lokasi di basis data Galeri, bukan di dalam
         // berkasnya. Kalau EXIF kosong, coba ambil dari MediaStore.
         if (lat == null) {
-            try {
-                contentResolver.query(
-                    source,
-                    arrayOf(
-                        MediaStore.Images.Media.LATITUDE,
-                        MediaStore.Images.Media.LONGITUDE,
-                        MediaStore.Images.Media.DATE_TAKEN
-                    ), null, null, null
-                )?.use { c ->
-                    if (c.moveToFirst()) {
-                        if (!c.isNull(0) && !c.isNull(1)) {
-                            val la = c.getDouble(0)
-                            val lo = c.getDouble(1)
-                            if (!(la == 0.0 && lo == 0.0)) { lat = la; lon = lo }
+            val projection = arrayOf(
+                MediaStore.Images.Media.LATITUDE,
+                MediaStore.Images.Media.LONGITUDE,
+                MediaStore.Images.Media.DATE_TAKEN
+            )
+            val candidates = mutableListOf<Triple<Uri, String?, Array<String>?>>()
+            candidates += Triple(originalSource, null, null)
+            candidates += Triple(source, null, null)
+            source.lastPathSegment?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }?.let { mediaId ->
+                candidates += Triple(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    "${MediaStore.Images.Media._ID}=?",
+                    arrayOf(mediaId)
+                )
+            }
+            for ((candidate, selection, args) in candidates) {
+                if (lat != null) break
+                try {
+                    contentResolver.query(candidate, projection, selection, args, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            if (!c.isNull(0) && !c.isNull(1)) {
+                                val la = c.getDouble(0)
+                                val lo = c.getDouble(1)
+                                if (la.isFinite() && lo.isFinite() && !(la == 0.0 && lo == 0.0)) {
+                                    lat = la; lon = lo
+                                }
+                            }
+                            if (millis == null && !c.isNull(2)) millis = c.getLong(2)
                         }
-                        if (millis == null && !c.isNull(2)) millis = c.getLong(2)
                     }
-                }
-            } catch (e: Exception) { /* abaikan */ }
+                } catch (e: Exception) { /* try the next candidate */ }
+            }
         }
 
         return try {

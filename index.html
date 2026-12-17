@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13">
+<meta name="app-version" content="1.13.1">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -251,7 +251,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.1</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -739,7 +739,7 @@
     }
     selectedBatchIndex = Math.max(0, Math.min(index, photoBatch.length - 1));
     renderThumbStrip(photoBatch);
-    $("photocount").textContent = `${photoBatch.length} photos selected`;
+    $("photocount").textContent = batchCountText();
     $("photocount").style.display = "block";
     selectBatchItem(selectedBatchIndex);
   }
@@ -870,14 +870,39 @@
     return { lat: point.lat + dLat, lon: point.lon + dLon };
   }
 
-  function effectivePoint(item, shared){
+  function effectivePoint(item, shared, opts = {}){
     if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)){
       return { lat:item.gps.lat, lon:item.gps.lon };
     }
     if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
-    return coordMode === "map" && randomRadius > 0
+    const useRadius = coordMode === "map" ||
+      (coordMode === "photo" && opts.jitterFallback && randomRadius > 0);
+    return useRadius
       ? offsetPoint(shared, randomRadius)
       : { lat:shared.lat, lon:shared.lon };
+  }
+
+  function pointSourceLabel(item, point, shared){
+    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return "EXIF";
+    if (coordMode === "photo"){
+      const jittered = shared && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
+      return jittered ? `shared fallback ±${randomRadius}m` : "shared fallback";
+    }
+    return randomRadius > 0 ? `map ±${randomRadius}m` : "map point";
+  }
+
+  function batchCountText(){
+    const missing = photoBatch.filter(x => !gpsValid(x.gps?.lat, x.gps?.lon)).length;
+    return `${photoBatch.length} photos selected` + (missing ? ` · ${missing} without GPS` : "");
+  }
+
+  function updateCoordControls(){
+    syncSegmented("segCoordMode", coordMode);
+    syncSegmented("segRadius", String(randomRadius));
+    const label = $("radius-label");
+    if (label) label.textContent = coordMode === "map" ? "Random radius" : "Fallback radius";
+    const rf = $("radiusField");
+    if (rf) rf.style.opacity = "1";
   }
 
   async function ensureAddressFor(point, shared){
@@ -1482,10 +1507,7 @@
   document.querySelectorAll("[data-tab]").forEach(b => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
-  syncSegmented("segCoordMode", coordMode);
-  syncSegmented("segRadius", String(randomRadius));
-  $("radiusField").style.opacity = ".45";
-  $("radiusField").querySelectorAll("button").forEach(b => { b.disabled = true; });
+  updateCoordControls();
   updateResultBadge(0);
   updateActionBar();
 
@@ -1511,9 +1533,7 @@
     if (!btn) return;
     coordMode = btn.dataset.value;
     syncSegmented("segCoordMode", coordMode);
-    const radius = $("radiusField");
-    radius.style.opacity = coordMode === "map" ? "1" : ".45";
-    radius.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+    updateCoordControls();
     if (coordMode === "photo" && photoBatch[0]?.gps){
       setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
       map.setView([photoBatch[0].gps.lat, photoBatch[0].gps.lon], 17);
@@ -1532,9 +1552,7 @@
     if (!btn) return;
     coordMode = btn.dataset.value;
     syncSegmented("segCoordMode", coordMode);
-    const radiusField = $("radiusField");
-    radiusField.style.opacity = coordMode === "map" ? "1" : ".45";
-    radiusField.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+    updateCoordControls();
     if (coordMode === "photo" && photoBatch[0]?.gps){
       setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
       map.setView([photoBatch[0].gps.lat, photoBatch[0].gps.lon], 17);
@@ -1876,7 +1894,9 @@
     while (L.panelH > 0.30*H && k > 0.35){ k *= 0.94; L = measure(k); }
 
     const { margin, pad, gap, mapS, colW, panelW, bodyPx, titlePx } = L;
-    const px0 = posisi === "br" ? W - margin - panelW : margin;
+    const px0 = W > H
+      ? Math.round(margin + Math.max(0, (W - 2*margin - panelW) / 2))
+      : posisi === "br" ? W - margin - panelW : margin;
     const py0 = H - margin - L.panelH;
     const px1 = px0 + panelW;
 
@@ -1934,6 +1954,7 @@
           date: when.dt,
           size: Number($("skala").value),
           source: photoBatch[0]?.source || "library",
+          pointSource: coordMode === "photo" ? "EXIF" : (randomRadius > 0 ? `map ±${randomRadius}m` : "map point"),
           coordMode, randomRadius,
           style: gaya, position: posisi, zoom: zoomMode
         }];
@@ -1981,8 +2002,7 @@
       setStampSize(autoSizeFor(first.image, "library"));
       const missingGps = photoBatch.filter(x => !x.gps).length;
       const fallbackGps = photoBatch.find(x => x.gps)?.gps;
-      $("photocount").textContent = `${photoBatch.length} photos selected` +
-        (missingGps ? ` · ${missingGps} without GPS` : "");
+      $("photocount").textContent = batchCountText();
       $("photocount").style.display = "block";
       $("go").textContent = `Create ${photoBatch.length} Stamps`;
       if (coordMode === "photo" && fallbackGps){
@@ -2042,8 +2062,7 @@
       const missingGps = photoBatch.filter(x => !x.gps).length;
       const fallbackGps = photoBatch.find(x => x.gps)?.gps;
       if (photoBatch.length > 1){
-        $("photocount").textContent = `${photoBatch.length} photos selected` +
-          (missingGps ? ` · ${missingGps} without GPS` : "");
+        $("photocount").textContent = batchCountText();
         $("photocount").style.display = "block";
       } else clearThumbStrip();
       $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
@@ -2137,6 +2156,7 @@
     if (out.point && gpsValid(out.point.lat, out.point.lon))
       bits.push("Lat " + fmt(out.point.lat) + ", Long " + fmt(out.point.lon));
     if (out.size) bits.push(out.size + "%");
+    if (out.pointSource) bits.push(out.pointSource);
     const dateText = fmtViewerDate(out.date);
     if (dateText) bits.push(dateText);
     $("viewerMeta").textContent = bits.join(" · ");
@@ -2250,9 +2270,7 @@
       if (out.coordMode){
         coordMode = out.coordMode;
         syncSegmented("segCoordMode", coordMode);
-        const rf = $("radiusField");
-        rf.style.opacity = coordMode === "map" ? "1" : ".45";
-        rf.querySelectorAll("button").forEach(b => { b.disabled = coordMode !== "map"; });
+        updateCoordControls();
       }
       if (out.randomRadius !== undefined){
         randomRadius = Number(out.randomRadius) || 0;
@@ -2373,6 +2391,7 @@
       return finishEditIfNeeded(b64);
     }
     const sharedPoint = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+    const missingGpsCount = photoBatch.filter(item => !gpsValid(item.gps?.lat, item.gps?.lon)).length;
     const needsSharedPoint = coordMode === "map" ||
       photoBatch.some(item => !gpsValid(item.gps?.lat, item.gps?.lon));
     if(needsSharedPoint && !sharedPoint){
@@ -2400,7 +2419,7 @@
           photo=loaded.image; photoURL=loaded.url;
           if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
           if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
-          const point = effectivePoint(item, sharedPoint);
+          const point = effectivePoint(item, sharedPoint, { jitterFallback: missingGpsCount > 1 });
           if (!point) throw new Error("No location available for " + batchName(item, i));
           if (coordMode === "photo" && !gpsValid(item.gps?.lat, item.gps?.lon)) fallbackUsed++;
           lat = point.lat; lon = point.lon;
@@ -2414,6 +2433,7 @@
             name:batchName(item, i), b64, itemIndex:i,
             point:{...point}, date:outDate, size:outSize,
             source:item.source || "library", coordMode, randomRadius,
+            pointSource: pointSourceLabel(item, point, sharedPoint),
             style:$("gaya").value, position:$("posisi").value, zoom:zoomMode
           });
           else failures.push(batchName(item, i));
