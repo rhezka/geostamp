@@ -341,6 +341,14 @@ only save-all control: Create on the Create tab, hidden on Location, and Save al
 Results. The separate in-panel Save all button is suppressed, as is the duplicate single
 Save button while Results is active.
 
+**17-12-2026, landscape panel and EXIF-first batch (1.13).** Landscape stamps no longer
+stretch edge-to-edge: panel width is capped from photo height so text and map stay
+proportional. Batch coordinate source defaults to each photo's EXIF GPS, with the shared
+map point as fallback; map-point mode includes a 0-10/25/50 m random disk (default 25 m,
+not a fixed ring). Selected thumbnails can be reselected, previewed, or removed; result
+viewers support previous/next buttons, swipe, and arrow keys. Stale async photo loads are
+token-guarded after Clear, and a single render waits for its address lookup before drawing.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

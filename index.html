@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.12.1">
+<meta name="app-version" content="1.13">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -193,6 +193,46 @@
   #segZoom button { font-size:12px; padding-inline:3px; }
   .segmented button.active { background:#2b3b52; color:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
   .segmented button:active { transform:scale(.98); }
+  /* Consistent spacing and type scale */
+  body { font-size:16px; padding-bottom:104px; }
+  .appbar { min-height:60px; padding:calc(env(safe-area-inset-top) + 8px) 16px 8px; }
+  .tabs button { min-height:40px; font-size:14px; }
+  .shell { padding:14px 14px 0; }
+  .panel { padding:16px; margin-bottom:12px; border-radius:20px; }
+  .panel-head { min-height:32px; margin-bottom:12px; }
+  .panel-head h2 { font-size:12px; }
+  .step { width:22px; height:22px; font-size:12px; }
+  button { min-height:52px; font-size:16px; }
+  .source-switch button { min-height:54px; font-size:15px; }
+  #clear { min-height:40px; height:40px; font-size:13px; }
+  #preview { height:132px; margin-top:12px; }
+  #thumbstrip { gap:10px; padding:12px 1px 4px; }
+  .thumb figcaption { font-size:10.5px; }
+  #q { height:52px; font-size:16px; }
+  #map { height:clamp(190px,26vh,226px); min-height:190px; }
+  .coord { font-size:14px; padding:10px 12px; }
+  .addr { font-size:13.5px; line-height:1.5; }
+  #useloc { min-height:46px; font-size:14px; }
+  .picker { min-height:54px; }
+  .picker .k, .seg-field > span, .field > span { font-size:11px; }
+  .picker .v { font-size:15px; }
+  input[type=date], input[type=time], select { height:54px; font-size:15px; }
+  .segmented button { min-height:40px; font-size:13px; }
+  #segZoom button { font-size:12.5px; }
+  .size-field { height:42px; }
+  .actionbar { padding:11px 14px calc(env(safe-area-inset-bottom) + 11px); }
+  #go { height:56px; }
+  .hint { font-size:12.5px; line-height:1.5; }
+  .err { font-size:13px; }
+  .batch-card button { min-height:48px; font-size:14px; }
+  .viewer-actions button { min-height:52px; font-size:14px; }
+  .viewer-nav { position:absolute; top:42%; z-index:3; width:42px; height:52px; min-height:52px;
+                padding:0; border-radius:999px; background:rgba(5,8,12,.72); color:#fff;
+                border:1px solid rgba(255,255,255,.28); font-size:26px; line-height:1;
+                display:flex; align-items:center; justify-content:center; backdrop-filter:blur(6px); }
+  .viewer-nav.prev { left:22px; }
+  .viewer-nav.next { right:22px; }
+  .viewer-nav:active { background:rgba(37,99,235,.9); transform:scale(.96); }
   @media (min-width:760px) {
     .shell { padding:16px 16px 0; }
     #map { height:244px; }
@@ -211,7 +251,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.12.1</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -274,10 +314,10 @@
     </button>
     <div class="coord-mode-grid" style="margin-top:12px">
       <div class="seg-field"><span id="coord-source-label">Coordinate source</span><div class="segmented" id="segCoordMode" role="group" aria-labelledby="coord-source-label">
-        <button type="button" data-value="map" class="active">Map point</button><button type="button" data-value="photo">Photo EXIF</button>
+        <button type="button" data-value="map">Map point</button><button type="button" data-value="photo" class="active">Photo EXIF</button>
       </div></div>
       <div class="seg-field" id="radiusField"><span id="radius-label">Random radius</span><div class="segmented" id="segRadius" role="group" aria-labelledby="radius-label">
-        <button type="button" data-value="0" class="active">Off</button><button type="button" data-value="10">10m</button><button type="button" data-value="25">25m</button><button type="button" data-value="50">50m</button>
+        <button type="button" data-value="0">Off</button><button type="button" data-value="10">≤10m</button><button type="button" data-value="25" class="active">≤25m</button><button type="button" data-value="50">≤50m</button>
       </div></div>
     </div>
   </section>
@@ -328,6 +368,8 @@
 <div class="viewer" id="viewer" aria-hidden="true">
   <div class="viewer-backdrop" data-close-viewer></div>
   <figure class="viewer-card" role="dialog" aria-modal="true" aria-label="Photo preview">
+    <button id="viewerPrev" class="viewer-nav prev" type="button" aria-label="Previous photo">‹</button>
+    <button id="viewerNext" class="viewer-nav next" type="button" aria-label="Next photo">›</button>
     <img id="viewerImg" alt="Stamped photo preview">
     <figcaption>
       <div id="viewerTitle"></div>
@@ -525,8 +567,8 @@
   let photoBatch = [];
   let batchOutputs = [];
   let activeTab = "create";
-  let coordMode = "map";
-  let randomRadius = 0;
+  let coordMode = "photo";
+  let randomRadius = 25;
   let editingIndex = null;
   let savedBatchItems = null;
   let viewerIndex = null;
@@ -616,7 +658,9 @@
       img.src = src;
       img.onerror = () => fig.remove();
       main.appendChild(img);
-      main.addEventListener("click", () => selectBatchItem(i));
+      main.addEventListener("click", async () => {
+        if (await selectBatchItem(i)) openSourceViewer();
+      });
       const del = document.createElement("button");
       del.type = "button";
       del.className = "thumb-remove";
@@ -639,7 +683,8 @@
 
   async function selectBatchItem(index){
     const item = photoBatch[index];
-    if (!item) return;
+    if (!item) return false;
+    const mySelect = ++photoSeq;
     selectedBatchIndex = index;
     editingIndex = null;
     savedBatchItems = null;
@@ -649,6 +694,7 @@
     $("go").disabled = true;
     try {
       const loaded = await decodeForBatch(item.file || item);
+      if (mySelect !== photoSeq) return false;
       photo = loaded.image; photoURL = loaded.url;
       currentPhotoName = batchName(item, index);
       $("preview").src = loaded.url;
@@ -662,8 +708,10 @@
         setPoint(point.lat, point.lon);
       }
       if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
+      return true;
     } catch (e) {
-      $("err").textContent = e.message || "Could not load selected photo.";
+      if (mySelect === photoSeq) $("err").textContent = e.message || "Could not load selected photo.";
+      return false;
     } finally {
       $("loading").style.display = "none";
       $("go").disabled = false;
@@ -989,6 +1037,7 @@
     const selesai = () => { $("loading").style.display = "none"; updateActionBar(); };
 
     const pakai = (img, url) => {
+      if (myPhoto !== photoSeq) return;
       photo = img;
       currentPhotoName = f.name || "Photo";
       photoURL = url || null;
@@ -1031,6 +1080,7 @@
         const im = await muatGambar(url);
         pakai(im, url);
       } catch (err) {
+        if (myPhoto !== photoSeq) return;
         // cadangan: perkecil dulu, menangani foto sangat besar
         try {
           $("loading").textContent = "Resizing photo…";
@@ -1064,6 +1114,7 @@
     $("err").textContent = "";
     const im = new Image();
     im.onload = () => {
+      if (myPhoto !== photoSeq) return;
       photo = im;
       currentPhotoName = "Camera photo";
       photoURL = url;
@@ -1076,6 +1127,7 @@
       useNow();                       // waktu selalu diambil ulang per foto
     };
     im.onerror = () => {
+      if (myPhoto !== photoSeq) return;
       $("loading").style.display = "none";
       $("go").disabled = false;
       $("err").textContent = "Camera photo could not be read. Try again.";
@@ -1430,6 +1482,10 @@
   document.querySelectorAll("[data-tab]").forEach(b => {
     b.addEventListener("click", () => switchTab(b.dataset.tab));
   });
+  syncSegmented("segCoordMode", coordMode);
+  syncSegmented("segRadius", String(randomRadius));
+  $("radiusField").style.opacity = ".45";
+  $("radiusField").querySelectorAll("button").forEach(b => { b.disabled = true; });
   updateResultBadge(0);
   updateActionBar();
 
@@ -1522,6 +1578,7 @@
   $("btnLibrary").addEventListener("click", () => choosePhoto("file"));
 
   function clearAll(){
+    photoSeq++;
     photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = []; batchOutputs = [];
     selectedBatchIndex = 0; currentPhotoName = "Photo"; editingIndex = null; savedBatchItems = null;
     clearThumbStrip();
@@ -1752,6 +1809,7 @@
     }
     const when = parseWhen();
     if (!when) { $("err").textContent = "Select date and time."; return; }
+    await ensureAddressFor({ lat, lon }, { lat, lon });
 
     // simpan ke riwayat hanya saat lokasi benar-benar dipakai untuk membuat stempel
     addRecent(lat, lon, namaSingkat());
@@ -1778,7 +1836,9 @@
     const measure = (kk) => {
       const margin = Math.round(20*kk), pad = Math.round(24*kk), gap = Math.round(26*kk);
       const mapS = Math.round(300*kk);
-      const colW = W - 2*margin - 2*pad - mapS - gap;
+      const availW = W - 2*margin;
+      const panelW = W > H ? Math.min(availW, Math.round(H * 0.98)) : availW;
+      const colW = panelW - 2*pad - mapS - gap;
       const bodyPx = Math.max(13, Math.round(33*kk));
       gauge.font = `${bodyPx}px ${FONT}`;
       const flagW = Math.round(48*kk*1.5) + Math.round(10*kk);
@@ -1809,16 +1869,16 @@
       const lhJ = Math.round(titlePx*1.25), lhB = Math.round(bodyPx*1.42);
       const textH = lhJ*titleLines.length + lhB*(addrLines.length + 2);
       const panelH = Math.max(mapS, textH) + 2*pad;
-      return { margin, pad, gap, mapS, colW, bodyPx, titlePx, titleLines, addrLines, lhJ, lhB, textH, panelH, flagW };
+      return { margin, pad, gap, mapS, colW, panelW, bodyPx, titlePx, titleLines, addrLines, lhJ, lhB, textH, panelH, flagW };
     };
 
     let L = measure(k);
     while (L.panelH > 0.30*H && k > 0.35){ k *= 0.94; L = measure(k); }
 
-    const { margin, pad, gap, mapS, colW, bodyPx, titlePx } = L;
-    const px0 = posisi === "br" ? W - margin - (mapS + gap + colW + 2*pad) : margin;
+    const { margin, pad, gap, mapS, colW, panelW, bodyPx, titlePx } = L;
+    const px0 = posisi === "br" ? W - margin - panelW : margin;
     const py0 = H - margin - L.panelH;
-    const px1 = px0 + mapS + gap + colW + 2*pad;
+    const px1 = px0 + panelW;
 
     ctx.fillStyle = "rgba(0,0,0,0.59)";
     roundRect(ctx, px0, py0, px1 - px0, L.panelH, Math.round(28*k));
@@ -1886,6 +1946,7 @@
   }
 
   async function loadPhotoBatch(files){
+    const myBatch = ++photoSeq;
     selectedBatchIndex = 0;
     photoBatch = [];
     $("batch-results").replaceChildren();
@@ -1898,6 +1959,7 @@
     try {
       // Hanya simpan file + EXIF; jangan menahan bitmap semua foto sekaligus.
       for (const file of files){
+        if (myBatch !== photoSeq) return;
         let exif = null;
         try { exif = await exifr.parse(file, { gps:true }); } catch (e) {}
         const gps = gpsValid(exif?.latitude, exif?.longitude)
@@ -1905,8 +1967,10 @@
         photoBatch.push({file, name:file.name, date:exifDate(exif), gps});
       }
       if (!photoBatch.length) throw new Error("No photos could be read.");
+      if (myBatch !== photoSeq) return;
       renderThumbStrip(photoBatch);
       const first = await decodeForBatch(photoBatch[0].file);
+      if (myBatch !== photoSeq) return;
       photo = first.image; photoURL = first.url;
       $("preview").src = first.url;
       $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
@@ -1915,23 +1979,32 @@
       $("go").disabled = false;
       currentPhotoName = batchName(photoBatch[0], 0);
       setStampSize(autoSizeFor(first.image, "library"));
-      $("photocount").textContent = `${photoBatch.length} photos selected`;
+      const missingGps = photoBatch.filter(x => !x.gps).length;
+      const fallbackGps = photoBatch.find(x => x.gps)?.gps;
+      $("photocount").textContent = `${photoBatch.length} photos selected` +
+        (missingGps ? ` · ${missingGps} without GPS` : "");
       $("photocount").style.display = "block";
       $("go").textContent = `Create ${photoBatch.length} Stamps`;
-      // Auto-fill point/date from first file only when available; otherwise keep manual/default.
-      if (photoBatch[0].gps){
+      if (coordMode === "photo" && fallbackGps){
+        setPoint(fallbackGps.lat, fallbackGps.lon);
+        map.setView([fallbackGps.lat,fallbackGps.lon],17);
+      } else if (photoBatch[0].gps && lat === null){
         setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
         map.setView([photoBatch[0].gps.lat,photoBatch[0].gps.lon],17);
-      } else {
-        $("addr").textContent="No location in first photo — set one shared point manually";
+      }
+      if (missingGps && lat === null){
+        $("addr").textContent = `${missingGps} photo(s) have no GPS — set a shared point for those`;
         switchTab("location");
+      } else if (missingGps){
+        $("err").textContent = `${missingGps} photo(s) have no GPS and will use the shared point`;
       }
       if (photoBatch[0].date) setWhen(photoBatch[0].date);
+      updateActionBar();
     } catch (e){
       photoBatch = [];
       clearThumbStrip();
       $("loading").style.display = "none";
-      $("go").disabled = false;
+      updateActionBar();
       $("err").textContent = e.message || "Could not read selected photos.";
     }
   }
@@ -1943,6 +2016,7 @@
   };
 
   window.geostampSetBatch = async (b64json) => {
+    const myBatch = ++photoSeq;
     try {
       const raw = atob(b64json);
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
@@ -1957,6 +2031,7 @@
       }));
       if (!photoBatch.length) throw new Error("No readable photos selected.");
       const first = await decodeForBatch(photoBatch[0]);
+      if (myBatch !== photoSeq) return;
       photo = first.image; photoURL = first.url;
       $("go").disabled = false;
       currentPhotoName = batchName(photoBatch[0], 0);
@@ -1964,24 +2039,35 @@
       $("preview").src = first.url; $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
       $("afterpick").style.display = "flex";
       renderThumbStrip(photoBatch);
+      const missingGps = photoBatch.filter(x => !x.gps).length;
+      const fallbackGps = photoBatch.find(x => x.gps)?.gps;
       if (photoBatch.length > 1){
-        $("photocount").textContent = `${photoBatch.length} photos selected`;
+        $("photocount").textContent = `${photoBatch.length} photos selected` +
+          (missingGps ? ` · ${missingGps} without GPS` : "");
         $("photocount").style.display = "block";
       } else clearThumbStrip();
       $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
-      if (photoBatch[0].gps){
+      if (coordMode === "photo" && fallbackGps){
+        lat=fallbackGps.lat; lon=fallbackGps.lon;
+        setPoint(lat,lon); map.setView([lat,lon],17);
+      } else if (photoBatch[0].gps && lat === null){
         lat=photoBatch[0].gps.lat; lon=photoBatch[0].gps.lon;
         setPoint(lat,lon); map.setView([lat,lon],17);
-      } else if (photoBatch.length > 1){
-        switchTab("location");
-        setTimeout(() => map.invalidateSize({ animate:false }), 60);
       }
+      if (missingGps && lat === null){
+        $("addr").textContent = `${missingGps} photo(s) have no GPS — set a shared point for those`;
+        if (photoBatch.length > 1) switchTab("location");
+      } else if (missingGps){
+        $("err").textContent = `${missingGps} photo(s) have no GPS and will use the shared point`;
+      }
+      updateActionBar();
       if (photoBatch[0].date) setWhen(photoBatch[0].date);
       if (photoBatch.length === 1) {
         if (photoBatch[0].date) setWhen(photoBatch[0].date);
         $("go").textContent = "Create Stamp";
       }
     } catch(e){
+      if (myBatch !== photoSeq) return;
       $("go").disabled = photoBatch.length === 0;
       updateActionBar();
       $("err").textContent=e.message||"Could not read selected photos.";
@@ -2040,11 +2126,11 @@
     viewerIsSource = false;
   }
 
-  function openViewer(index){
-    const out = batchOutputs[index];
+  function showViewerIndex(index){
+    if (!batchOutputs.length) return;
+    viewerIndex = ((index % batchOutputs.length) + batchOutputs.length) % batchOutputs.length;
+    const out = batchOutputs[viewerIndex];
     if (!out?.b64) return;
-    viewerIndex = index;
-    viewerIsSource = false;
     $("viewerImg").src = "data:image/jpeg;base64," + out.b64;
     $("viewerTitle").textContent = out.name || "Stamped photo";
     const bits = [];
@@ -2054,6 +2140,15 @@
     const dateText = fmtViewerDate(out.date);
     if (dateText) bits.push(dateText);
     $("viewerMeta").textContent = bits.join(" · ");
+    const multi = batchOutputs.length > 1;
+    $("viewerPrev").style.display = multi ? "flex" : "none";
+    $("viewerNext").style.display = multi ? "flex" : "none";
+  }
+
+  function openViewer(index){
+    if (!batchOutputs[index]?.b64) return;
+    viewerIsSource = false;
+    showViewerIndex(index);
     $("viewerSave").style.display = "";
     $("viewerEdit").style.display = "";
     $("viewerEdit").textContent = "Edit";
@@ -2075,6 +2170,8 @@
     if (dateText) bits.push(dateText);
     $("viewerMeta").textContent = bits.join(" · ");
     $("viewerSave").style.display = "none";
+    $("viewerPrev").style.display = "none";
+    $("viewerNext").style.display = "none";
     $("viewerEdit").textContent = "Change photo";
     $("viewerEdit").style.display = "";
     const viewer = $("viewer");
@@ -2229,8 +2326,30 @@
     el.addEventListener("click", closeViewer);
   });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape" && $("viewer").classList.contains("show")) closeViewer();
+    if (!$("viewer").classList.contains("show")) return;
+    if (e.key === "Escape") closeViewer();
+    if (viewerIsSource || viewerIndex == null) return;
+    if (e.key === "ArrowLeft") showViewerIndex(viewerIndex - 1);
+    if (e.key === "ArrowRight") showViewerIndex(viewerIndex + 1);
   });
+  $("viewerPrev").addEventListener("click", () => {
+    if (!viewerIsSource && viewerIndex != null) showViewerIndex(viewerIndex - 1);
+  });
+  $("viewerNext").addEventListener("click", () => {
+    if (!viewerIsSource && viewerIndex != null) showViewerIndex(viewerIndex + 1);
+  });
+  let viewerTouchX = null;
+  $("viewerImg").addEventListener("touchstart", e => {
+    viewerTouchX = e.changedTouches?.[0]?.clientX ?? null;
+  }, { passive:true });
+  $("viewerImg").addEventListener("touchend", e => {
+    if (viewerIsSource || viewerIndex == null || viewerTouchX == null) return;
+    const dx = (e.changedTouches?.[0]?.clientX ?? viewerTouchX) - viewerTouchX;
+    viewerTouchX = null;
+    if (Math.abs(dx) < 42) return;
+    showViewerIndex(viewerIndex + (dx < 0 ? 1 : -1));
+  }, { passive:true });
+
   $("outimg").addEventListener("click", () => {
     if (batchOutputs.length === 1) openViewer(0);
   });
@@ -2267,6 +2386,7 @@
     $("outcard").style.removeProperty("display"); $("go").disabled=true;
     const outputs=[];
     const failures=[];
+    let fallbackUsed = 0;
     inBatch = true;
     try {
       for(let i=0;i<photoBatch.length;i++){
@@ -2282,6 +2402,7 @@
           if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
           const point = effectivePoint(item, sharedPoint);
           if (!point) throw new Error("No location available for " + batchName(item, i));
+          if (coordMode === "photo" && !gpsValid(item.gps?.lat, item.gps?.lon)) fallbackUsed++;
           lat = point.lat; lon = point.lon;
           await ensureAddressFor(point, sharedPoint);
           lat = point.lat; lon = point.lon;
@@ -2315,6 +2436,8 @@
       updateResultBadge(outputs.length);
       if (failures.length){
         $("err").textContent = `${outputs.length} created; ${failures.length} failed: ${failures.slice(0,3).join(", ")}${failures.length>3 ? "…" : ""}`;
+      } else if (fallbackUsed){
+        $("err").textContent = `${outputs.length} created; ${fallbackUsed} used the shared point because their EXIF has no GPS`;
       }
       if (outputs.length) switchTab("results");
     } finally {
