@@ -291,6 +291,13 @@ results. The batch crash (`item.file.name` on native items, which carry URL data
 of File objects) is fixed with one canonical name/index path; one failed photo no longer
 discards the rest of the batch. Version 1.6.
 
+**17-12-2026, modern compact shell (1.7).** Redesigned the page as a phone-native flow:
+sticky translucent header with live connection pill, numbered Photos / Location / Stamp /
+Result sections, direct Camera and Library segmented actions, thumbnail strip for batches,
+shorter map, segmented map controls, a sticky create action, and a horizontal result tray.
+Fixed the native-batch crash where results read `item.file.name` even though native items
+carry a URL and name. One failed batch item no longer discards successful results.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
