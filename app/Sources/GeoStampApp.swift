@@ -387,15 +387,30 @@ struct ContentView: UIViewRepresentable {
             savePhotoData(base64)
         }
 
+        private func notifySaved(_ ok: Bool) {
+            webView?.evaluateJavaScript(
+                "window.geostampSavedOne(\(ok))", completionHandler: nil)
+        }
+
         private func savePhotoData(_ base64: String) {
-            guard let data = Data(base64Encoded: base64) else { return }
-            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-                guard status == .authorized || status == .limited else { return }
+            guard let data = Data(base64Encoded: base64), !data.isEmpty else {
+                notifySaved(false)
+                return
+            }
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+                guard status == .authorized || status == .limited else {
+                    self?.notifySaved(false)
+                    return
+                }
                 PHPhotoLibrary.shared().performChanges({
                     let req = PHAssetCreationRequest.forAsset()
                     let options = PHAssetResourceCreationOptions()
                     options.originalFilename = "GeoStamp-\(Date().timeIntervalSince1970).jpg"
                     req.addResource(with: .photo, data: data, options: options)
+                }, completionHandler: { [weak self] success, _ in
+                    DispatchQueue.main.async {
+                        self?.notifySaved(success)
+                    }
                 })
             }
         }

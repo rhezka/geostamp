@@ -392,15 +392,21 @@ class MainActivity : androidx.activity.ComponentActivity() {
                         }
                     }
                     val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    uri?.let {
-                        contentResolver.openOutputStream(it)?.use { out -> out.write(bytes) }
-                    }
+                    val written = uri?.let { target ->
+                        contentResolver.openOutputStream(target)?.use { out ->
+                            out.write(bytes)
+                            true
+                        } ?: false
+                    } ?: false
+                    if (!written) throw IllegalStateException("insert/write failed")
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Saved to gallery", Toast.LENGTH_SHORT).show()
+                        web.evaluateJavascript("window.geostampSavedOne(true)", null)
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
                         Toast.makeText(this@MainActivity, "Could not save", Toast.LENGTH_SHORT).show()
+                        web.evaluateJavascript("window.geostampSavedOne(false)", null)
                     }
                 }
             }.start()

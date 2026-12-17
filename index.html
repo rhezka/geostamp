@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.9">
+<meta name="app-version" content="1.10">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -188,7 +188,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.9</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.10</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -281,6 +281,7 @@
     <div class="panel-head"><h2 id="results-title"><span class="step">4</span>Result</h2></div>
     <img id="outimg" alt="">
     <button id="save" style="display:none">Save to Photos</button>
+    <button id="saveall" style="display:none">Save all photos</button>
     <div class="hint" id="exifinfo" style="display:none"></div>
     <div id="no-results" class="hint">No stamped photos yet. Create one from the Create tab.</div>
     <div id="batch-results"></div>
@@ -475,14 +476,38 @@
 
   let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastFile = null, lastB64 = null;
   let photoBatch = [];
+  let batchOutputs = [];
   let thumbURLs = [];
   let inBatch = false;
+  let stampSizeManual = false;
+  let saveWaiter = null;
+
+  window.geostampSavedOne = (ok) => {
+    const done = saveWaiter;
+    saveWaiter = null;
+    if (done) done(ok === true);
+  };
+
+  function waitSaved(ms = 25000){
+    return new Promise(resolve => {
+      let finished = false;
+      const finish = (ok) => {
+        if (finished) return;
+        finished = true;
+        if (saveWaiter === finish) saveWaiter = null;
+        resolve(ok === true);
+      };
+      saveWaiter = finish;
+      setTimeout(() => finish(false), ms);
+    });
+  }
 
   function setStampSize(pct){
     const slider = $("skala");
     if (!slider) return;
     const v = Math.max(50, Math.min(150, Math.round(Number(pct) || 100)));
     slider.value = String(v);
+    stampSizeManual = false;
     const label = $("skalaval");
     if (label) label.textContent = v + "%";
   }
@@ -727,7 +752,10 @@
   });
   document.addEventListener("click", e => { if (!e.target.closest(".searchwrap")) $("hasil").style.display = "none"; });
   $("gaya").addEventListener("change", e => setBasemap(e.target.value));
-  $("skala").addEventListener("input", e => { $("skalaval").textContent = e.target.value + "%"; });
+  $("skala").addEventListener("input", e => {
+    stampSizeManual = true;
+    $("skalaval").textContent = e.target.value + "%";
+  });
 
   // ---------- pilih foto
   function muatSkrip(src){
@@ -742,7 +770,8 @@
 
   function loadPhoto(f, dariKamera){
     if (!f) return;
-    photoBatch = [];
+    photoBatch = []; batchOutputs = [];
+    $("saveall").style.display = "none";
     clearThumbStrip();
     $("photocount").style.display = "none";
     $("photocount").textContent = "";
@@ -1225,7 +1254,7 @@
   $("btnLibrary").addEventListener("click", () => choosePhoto("file"));
 
   function clearAll(){
-    photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = [];
+    photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = []; batchOutputs = [];
     clearThumbStrip();
     $("photocount").style.display = "none";
     $("photocount").textContent = "";
@@ -1240,6 +1269,7 @@
     $("outimg").removeAttribute("src"); $("outimg").style.display = "none";
     $("outimg").dataset.ready = "";
     $("save").style.display = "none";
+    $("saveall").style.display = "none";
     $("exifinfo").style.display = "none";
     $("afterpick").style.display = "none";
     $("err").textContent = "";
@@ -1564,6 +1594,8 @@
     if (!inBatch){
       $("outcard").style.removeProperty("display");
       $("save").style.display = "block";
+      $("saveall").style.display = "none";
+      batchOutputs = [];
       updateResultBadge(1);
     }
     $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
@@ -1737,6 +1769,7 @@
           loaded = await decodeForBatch(item.file || item);
           photo=loaded.image; photoURL=loaded.url;
           if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
+          if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
           lastB64=null;
           lat=sharedPoint.lat; lon=sharedPoint.lon;
           const b64=await renderSingle();
@@ -1750,16 +1783,27 @@
           photo=null; photoURL=null;
         }
       }
+      batchOutputs = outputs;
       results.replaceChildren();
       for(const o of outputs){
         const card=document.createElement("div");card.className="card batch-card";
         const im=document.createElement("img"); im.src="data:image/jpeg;base64,"+o.b64; im.alt=o.name;
         const label=document.createElement("div");label.className="hint";label.textContent=o.name;label.title=o.name;
         const save=document.createElement("button");save.textContent="Save photo";
-        save.onclick=()=>saveBatchImage(o.b64, o.name);
+        save.onclick=async () => {
+          save.disabled = true;
+          save.textContent = "Saving…";
+          const ok = await saveBatchImage(o.b64, o.name);
+          save.textContent = ok ? "Saved" : "Retry save";
+          save.disabled = false;
+          setTimeout(() => { save.textContent = "Save photo"; }, 1600);
+        };
         card.append(im,label,save);results.appendChild(card);
       }
       $("outimg").style.display="none"; $("save").style.display="none";
+      $("saveall").style.display = outputs.length > 1 ? "block" : "none";
+      $("saveall").disabled = false;
+      $("saveall").textContent = "Save all photos";
       $("exifinfo").style.display="none";
       $("loading").style.display="none";
       updateResultBadge(outputs.length);
@@ -1774,18 +1818,96 @@
       $("go").disabled=false; $("go").textContent=`Create ${photoBatch.length} Stamps`;
     }
   }
-  async function saveBatchImage(b64, name){
-    if(window.AndroidBridge?.saveStart && window.AndroidBridge?.saveChunk && window.AndroidBridge?.saveEnd){
-      const bridge=window.AndroidBridge, CH=400000;
-      bridge.saveStart(b64.length);
-      for(let i=0;i<b64.length;i+=CH)bridge.saveChunk(b64.slice(i,i+CH));
-      bridge.saveEnd(); return;
-    }
-    if(window.AndroidBridge?.saveImage){window.AndroidBridge.saveImage(b64);return;}
-    if(window.webkit?.messageHandlers?.saveBatchPhoto){window.webkit.messageHandlers.saveBatchPhoto.postMessage(b64);return;}
-    if(window.webkit?.messageHandlers?.savePhoto){window.webkit.messageHandlers.savePhoto.postMessage(b64);return;}
-    const a=document.createElement("a");a.href="data:image/jpeg;base64,"+b64;a.download=name||"geostamp.jpg";document.body.appendChild(a);a.click();a.remove();
+  function b64ToBlob(b64){
+    const raw = atob(b64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new Blob([bytes], { type:"image/jpeg" });
   }
+
+  async function saveBatchImage(b64, name){
+    try {
+      const fileName = name || "geostamp.jpg";
+      if (window.AndroidBridge?.saveStart && window.AndroidBridge?.saveChunk && window.AndroidBridge?.saveEnd){
+        const bridge = window.AndroidBridge, CH = 400000;
+        const done = waitSaved();
+        bridge.saveStart(b64.length);
+        for (let i = 0; i < b64.length; i += CH) bridge.saveChunk(b64.slice(i, i + CH));
+        bridge.saveEnd();
+        return await done;
+      }
+      if (window.AndroidBridge?.saveImage){
+        const done = waitSaved();
+        window.AndroidBridge.saveImage(b64);
+        return await done;
+      }
+      if (window.webkit?.messageHandlers?.saveBatchPhoto){
+        const done = waitSaved();
+        window.webkit.messageHandlers.saveBatchPhoto.postMessage(b64);
+        return await done;
+      }
+      if (window.webkit?.messageHandlers?.savePhoto){
+        const done = waitSaved();
+        window.webkit.messageHandlers.savePhoto.postMessage(b64);
+        return await done;
+      }
+      const blob = b64ToBlob(b64);
+      const file = new File([blob], fileName, { type:"image/jpeg" });
+      if (navigator.canShare?.({ files:[file] })){
+        await navigator.share({ files:[file] });
+        return true;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    } catch (e) {
+      console.warn("Save failed", e);
+      return false;
+    }
+  }
+
+  async function saveAllBatch(){
+    if (!batchOutputs.length || $("saveall").disabled) return;
+    const btn = $("saveall");
+    btn.disabled = true;
+
+    // Web/iOS Safari can share several files in one sheet where supported.
+    const isNative = window.AndroidBridge || window.webkit?.messageHandlers?.saveBatchPhoto ||
+                     window.webkit?.messageHandlers?.savePhoto;
+    if (!isNative && navigator.canShare){
+      try {
+        const files = batchOutputs.map(o => new File([b64ToBlob(o.b64)], o.name || "geostamp.jpg", { type:"image/jpeg" }));
+        if (navigator.canShare({ files })){
+          await navigator.share({ files });
+          const info = $("exifinfo");
+          info.style.display = "block";
+          info.textContent = `Saved ${files.length} photos`;
+          btn.disabled = false;
+          return;
+        }
+      } catch (e) {
+        if (e?.name === "AbortError"){ btn.disabled = false; return; }
+        console.warn("Share-all failed, falling back", e);
+      }
+    }
+
+    let ok = 0;
+    for (let i = 0; i < batchOutputs.length; i++){
+      btn.textContent = `Saving ${i + 1}/${batchOutputs.length}…`;
+      if (await saveBatchImage(batchOutputs[i].b64, batchOutputs[i].name)) ok++;
+    }
+    btn.disabled = false;
+    btn.textContent = "Save all photos";
+    const info = $("exifinfo");
+    info.style.display = "block";
+    info.textContent = `Saved ${ok} of ${batchOutputs.length} photos`;
+    if (ok < batchOutputs.length) $("err").textContent = "Some photos could not be saved. Tap Save photo on those results.";
+  }
+
+  $("saveall").addEventListener("click", saveAllBatch);
 
   // EXIF hasil disamakan dengan stempel: GPS, tanggal, jam, zona waktu
   function applyExif(canvas, when){

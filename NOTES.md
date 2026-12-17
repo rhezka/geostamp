@@ -312,6 +312,13 @@ automatic by source and orientation: camera 100%, gallery portrait 85%, gallery 
 150%; it reapplies per photo during batch rendering. Version 1.9 is verified with a
 two-photo portrait batch (slider 85%, Create enabled, two results, no console errors).
 
+**17-12-2026, mixed batch sizing and reliable saving (1.10).** Batch rendering now reapplies
+the source/orientation stamp-size rule to every photo: native camera 100%, gallery portrait
+85%, gallery landscape 150%, unless the user manually moves the slider for that selection.
+Native saves report completion back to the page, individual results show Saving/Saved or
+Retry, and a Save all photos action saves the whole batch in sequence on native apps (or one
+multi-file share sheet on web where supported).
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
