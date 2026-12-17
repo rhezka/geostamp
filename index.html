@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.1">
+<meta name="app-version" content="1.13.2">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -251,7 +251,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.1</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.2</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -913,36 +913,6 @@
       Math.abs(point.lon - shared.lon) < 0.002;
     if (nearShared && alamat) return;
     await reverse(point.lat, point.lon);
-  }
-
-  function offsetPoint(point, radiusMeters){
-    if (!radiusMeters) return { ...point };
-    const angle = Math.random() * Math.PI * 2;
-    const dist = radiusMeters * Math.sqrt(Math.random());
-    const dLat = (dist * Math.cos(angle)) / 111320;
-    const dLon = (dist * Math.sin(angle)) /
-      (111320 * Math.max(0.2, Math.cos(point.lat * Math.PI / 180)));
-    return { lat: point.lat + dLat, lon: point.lon + dLon };
-  }
-
-  function effectivePoint(item, shared){
-    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)){
-      return { lat:item.gps.lat, lon:item.gps.lon };
-    }
-    if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
-    return coordMode === "map" && randomRadius > 0
-      ? offsetPoint(shared, randomRadius)
-      : { lat:shared.lat, lon:shared.lon };
-  }
-
-  async function ensureAddressFor(point, shared){
-    if (!point) return;
-    lat = point.lat; lon = point.lon;
-    const nearShared = shared &&
-      Math.abs(point.lat - shared.lat) < 0.002 &&
-      Math.abs(point.lon - shared.lon) < 0.002;
-    if (nearShared && alamat) return;
-    await reverse(point.lat, point.lon);
     lat = point.lat; lon = point.lon;
   }
 
@@ -1526,25 +1496,6 @@
     if (!btn) return;
     $("posisi").value = btn.dataset.value;
     syncSegmented("segPosisi", btn.dataset.value);
-  });
-
-  $("segCoordMode").addEventListener("click", e => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    coordMode = btn.dataset.value;
-    syncSegmented("segCoordMode", coordMode);
-    updateCoordControls();
-    if (coordMode === "photo" && photoBatch[0]?.gps){
-      setPoint(photoBatch[0].gps.lat, photoBatch[0].gps.lon);
-      map.setView([photoBatch[0].gps.lat, photoBatch[0].gps.lon], 17);
-    }
-  });
-
-  $("segRadius").addEventListener("click", e => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    randomRadius = Number(btn.dataset.value) || 0;
-    syncSegmented("segRadius", btn.dataset.value);
   });
 
   $("segCoordMode").addEventListener("click", e => {

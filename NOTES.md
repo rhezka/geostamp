@@ -358,6 +358,15 @@ strip per-photo GPS. Landscape stamp panels are centred horizontally and width-c
 from photo height. Clear now invalidates stale async photo loads, thumbnails open the
 source viewer, and the result viewer supports previous/next buttons, swipe, and arrow keys.
 
+**17-12-2026, identical batch points traced (1.13.2).** Two `effectivePoint` definitions
+existed; because function declarations hoist, the later copy silently replaced the first
+and ignored the Photo-EXIF fallback jitter option, so several no-GPS photos could receive
+the exact shared point. Removed the duplicate helpers/handlers. Photo EXIF is now the
+default, with shared-point fallback only for missing GPS and a 0-25 m scatter when more
+than one photo needs it; result previews label the point source. Android picker reads now
+request the original media URI and MediaStore fallback is restricted to the matching media
+ID/date, instead of accepting an arbitrary first row. Landscape panels are centred.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

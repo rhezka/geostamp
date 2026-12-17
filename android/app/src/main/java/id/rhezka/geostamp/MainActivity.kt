@@ -262,36 +262,42 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
 
         // Sebagian foto Samsung menyimpan lokasi di basis data Galeri, bukan di dalam
-        // berkasnya. Kalau EXIF kosong, coba ambil dari MediaStore.
+        // berkasnya. Ambil hanya baris milik foto ini (by media ID), dan tolak baris
+        // yang tanggalnya tidak cocok dengan EXIF, supaya tidak memakai baris pertama.
         if (lat == null) {
             val projection = arrayOf(
+                MediaStore.Images.Media._ID,
+                MediaStore.Images.Media.DISPLAY_NAME,
                 MediaStore.Images.Media.LATITUDE,
                 MediaStore.Images.Media.LONGITUDE,
                 MediaStore.Images.Media.DATE_TAKEN
             )
-            val candidates = mutableListOf<Triple<Uri, String?, Array<String>?>>()
-            candidates += Triple(originalSource, null, null)
-            candidates += Triple(source, null, null)
-            source.lastPathSegment?.filter { it.isDigit() }?.takeIf { it.isNotEmpty() }?.let { mediaId ->
-                candidates += Triple(
-                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                    "${MediaStore.Images.Media._ID}=?",
-                    arrayOf(mediaId)
-                )
-            }
-            for ((candidate, selection, args) in candidates) {
+            val mediaIds = listOfNotNull(originalSource.lastPathSegment, source.lastPathSegment)
+                .filter { it.isNotEmpty() && it.all(Char::isDigit) }
+                .distinct()
+            val millisFromExif = millis
+            for (mediaId in mediaIds) {
                 if (lat != null) break
                 try {
-                    contentResolver.query(candidate, projection, selection, args, null)?.use { c ->
+                    contentResolver.query(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        projection,
+                        "${MediaStore.Images.Media._ID}=?",
+                        arrayOf(mediaId),
+                        null
+                    )?.use { c ->
                         if (c.moveToFirst()) {
-                            if (!c.isNull(0) && !c.isNull(1)) {
-                                val la = c.getDouble(0)
-                                val lo = c.getDouble(1)
+                            val rowMillis = if (c.isNull(4)) null else c.getLong(4)
+                            val dateMatches = millisFromExif == null || rowMillis == null ||
+                                kotlin.math.abs(rowMillis - millisFromExif) <= 2000
+                            if (!c.isNull(2) && !c.isNull(3) && dateMatches) {
+                                val la = c.getDouble(2)
+                                val lo = c.getDouble(3)
                                 if (la.isFinite() && lo.isFinite() && !(la == 0.0 && lo == 0.0)) {
                                     lat = la; lon = lo
                                 }
                             }
-                            if (millis == null && !c.isNull(2)) millis = c.getLong(2)
+                            if (millis == null && rowMillis != null) millis = rowMillis
                         }
                     }
                 } catch (e: Exception) { /* try the next candidate */ }
