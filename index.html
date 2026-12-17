@@ -10,172 +10,235 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.5">
+<meta name="app-version" content="1.6">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
 <style>
-  :root { --bg:#0f1115; --card:#161b23; --line:#28303d; --txt:#e8eaee; --dim:#8b95a7; --blue:#2f6ff2; }
+  :root {
+    --bg:#0b0f14; --panel:#121922; --panel-2:#1a2432; --line:#263244;
+    --txt:#edf2f7; --dim:#9aabc0; --accent:#3b82f6; --accent-dark:#2563eb;
+    --danger:#fda4af; --radius:18px;
+  }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { color-scheme: dark; }
-  body { margin:0; background:var(--bg); color:var(--txt); font-family:-apple-system,system-ui,"Segoe UI",sans-serif; padding-bottom:40px; }
-  header { padding:calc(env(safe-area-inset-top) + 16px) 16px 16px; display:flex; align-items:center;
-           gap:13px; background:linear-gradient(160deg,#1c2635 0%,#141a23 55%,#0f1319 100%);
+  html { color-scheme:dark; scroll-behavior:smooth; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",sans-serif;
+         padding:0 0 96px; letter-spacing:-.01em; }
+  header { min-height:calc(env(safe-area-inset-top) + 54px); padding:env(safe-area-inset-top) 14px 8px;
+           display:flex; align-items:center; justify-content:space-between; gap:12px;
+           background:rgba(11,15,20,.94); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
            border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1200; }
-  header img { width:30px; height:30px; border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
-  .titles { display:flex; flex-direction:column; gap:1px; }
-  .by { font-size:13px; color:#a7b3c6; letter-spacing:.01em; }
-  h1 { font-size:26px; margin:0; letter-spacing:.01em; font-weight:700; }
-  header p { margin:0; font-size:12.5px; color:var(--dim); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; margin:12px; padding:14px; }
-  .label { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--dim); margin-bottom:8px; display:block; }
-  #map { height:44vh; min-height:260px; border-radius:12px; overflow:hidden; background:#1b1f27; }
-  .searchwrap { position:relative; margin-bottom:10px; }
-  #q { width:100%; padding:13px 46px 13px 38px; border-radius:12px; border:1px solid #37455c;
+  .brand { display:flex; align-items:center; gap:10px; min-width:0; }
+  header img { width:34px; height:34px; border-radius:9px; box-shadow:0 4px 14px rgba(0,0,0,.45); }
+  .titles { display:flex; flex-direction:column; gap:2px; min-width:0; }
+  h1 { font-size:20px; line-height:1; margin:0; font-weight:750; letter-spacing:-.02em; }
+  .by { font-size:11px; color:var(--dim); white-space:nowrap; }
+  .netstat { flex:0 0 auto; font-size:11px; font-weight:650; padding:6px 9px; border-radius:999px;
+             border:1px solid var(--line); background:#172435; white-space:nowrap; }
+  .shell { max-width:720px; margin:0 auto; padding:10px 12px 0; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+           padding:12px; margin:0 0 10px; box-shadow:0 10px 30px rgba(0,0,0,.18); }
+  .panel-head { display:flex; align-items:center; gap:8px; min-height:28px; margin-bottom:9px; }
+  .panel-head h2 { margin:0; font-size:11px; line-height:1; letter-spacing:.13em; text-transform:uppercase; color:#c6d4e6; }
+  .panel-note { margin-left:auto; color:var(--dim); font-size:11px; white-space:nowrap; }
+  #photocount { margin-left:auto; color:var(--dim); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini-actions { margin-left:auto; }
+  button { width:100%; min-height:48px; padding:12px 16px; border:0; border-radius:13px;
+           background:var(--accent); color:#fff; font-size:16px; font-weight:650; font-family:inherit;
+           margin:0; cursor:pointer; transition:background .15s ease,transform .1s ease; }
+  button:active { background:var(--accent-dark); transform:scale(.985); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.ghost { background:var(--panel-2); color:var(--txt); border:1px solid var(--line); }
+  button.ghost:active { background:#243347; }
+  button:focus-visible, input:focus-visible, select:focus-visible, .picker:focus-visible {
+    outline:2px solid var(--accent); outline-offset:2px; }
+  #clear { width:auto; min-height:34px; height:34px; padding:0 12px; font-size:13px; }
+  input[type=file] { display:none; }
+  #loading { margin-top:8px; text-align:center; }
+  #preview { display:none; width:100%; height:118px; object-fit:cover; object-position:center 72%;
+             border-radius:13px; margin-top:10px; background:#0f1620; border:1px solid var(--line); }
+  #thumbstrip { display:none; gap:8px; overflow-x:auto; padding:10px 1px 3px; scrollbar-width:none; }
+  #thumbstrip::-webkit-scrollbar { display:none; }
+  .thumb { flex:0 0 62px; width:62px; margin:0; scroll-snap-align:start; }
+  .thumb img { display:block; width:62px; height:62px; object-fit:cover; border-radius:10px;
+               border:1px solid var(--line); background:#0f1620; }
+  .thumb figcaption { margin-top:3px; font-size:9px; line-height:1.2; color:var(--dim); text-align:center;
+                      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .searchwrap { position:relative; margin-bottom:8px; }
+  #q { width:100%; height:46px; padding:12px 46px 12px 38px; border-radius:12px; border:1px solid #37455c;
        background:#222c3b url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2393a6c2' stroke-width='2.2' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='M20 20l-4.2-4.2'/></svg>") no-repeat 12px center;
-       color:var(--txt); font-size:16px; font-family:inherit;
-       box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
+       color:var(--txt); font-size:16px; font-family:inherit; box-shadow:inset 0 1px 0 rgba(255,255,255,.04); }
   #q::-webkit-search-cancel-button, #q::-webkit-search-decoration { -webkit-appearance:none; display:none; }
-  .qclear { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:32px; height:32px;
-            border:0; border-radius:50%; background:#3d4d64; color:#e8eefb; font-size:17px; line-height:1;
-            display:none; align-items:center; justify-content:center; padding:0; margin:0; font-family:inherit;
-            font-weight:600; }
+  .qclear { position:absolute; right:7px; top:50%; transform:translateY(-50%); width:32px; height:32px;
+            min-height:32px; border-radius:50%; background:#3d4d64; color:#e8eefb; font-size:17px;
+            line-height:1; display:none; align-items:center; justify-content:center; padding:0; font-weight:600; }
   .qclear.show { display:flex; }
-  .qclear:active { background:#4a5d78; }
-  .qclear:active { background:#3d4d64; }
+  .qclear:active { background:#4a5d78; transform:translateY(-50%); }
   .hasil { position:absolute; left:0; right:0; top:calc(100% + 6px); background:#1a1f28; border:1px solid var(--line);
            border-radius:12px; overflow:hidden; display:none; z-index:1200; max-height:44vh; overflow-y:auto; }
-  .hasil div { padding:11px 13px; font-size:13.5px; line-height:1.35; border-bottom:1px solid #232a36; }
+  .hasil div { padding:10px 12px; font-size:13px; line-height:1.35; border-bottom:1px solid #232a36; cursor:pointer; }
   .hasil div:last-child { border-bottom:0; }
   .hasil b { display:block; font-weight:600; }
-  .hasil span { color:var(--dim); font-size:12px; }
-  .coord { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:15px; background:#1a1f28;
-           border:1px solid var(--line); border-radius:11px; padding:10px 12px; user-select:all; -webkit-user-select:all; }
-  .addr { font-size:13px; color:var(--dim); line-height:1.45; margin-top:8px; min-height:18px; }
-  .coord { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .copybtn { flex:0 0 auto; width:34px; height:34px; border:0; border-radius:9px; background:#334154;
-             color:#cfdaea; display:flex; align-items:center; justify-content:center; padding:0; margin:0; }
+  .hasil span { color:#8b95a7; font-size:12px; }
+  #map { height:clamp(168px,24vh,212px); min-height:168px; border-radius:13px; overflow:hidden; background:#1b1f27; }
+  .coord { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px;
+           font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; background:#1a1f28;
+           border:1px solid var(--line); border-radius:11px; padding:8px 10px; user-select:all; -webkit-user-select:all; }
+  .copybtn { flex:0 0 auto; width:34px; height:34px; min-height:34px; border-radius:9px; background:#334154;
+             color:#cfdaea; display:flex; align-items:center; justify-content:center; padding:0; }
   .copybtn:active { background:#3d4d64; }
-  .row { display:flex; gap:10px; margin-top:12px; }
-  .row > * { flex:1; min-width:0; }
-  input[type=date], input[type=time], select {
-    width:100%; padding:12px 13px; border-radius:12px; border:1px solid #37455c;
-    background:#222c3b; color:var(--txt); font-size:16px; font-family:inherit; appearance:none;
-    box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
-  button { width:100%; padding:15px; border:0; border-radius:13px; background:var(--blue); color:#fff;
-           font-size:16px; font-weight:600; font-family:inherit; margin-top:14px; }
-  button:active { background:#2559c9; }
-  button.ghost { background:#232b38; color:var(--txt); }
-  button.ghost:active { background:#2c3644; }
-  input[type=file] { display:none; }
-  #preview { width:100%; border-radius:12px; margin-top:12px; display:none; }
-  #outimg { width:100%; border-radius:12px; display:none; margin-top:12px; }
-  .hint { font-size:12px; color:var(--dim); line-height:1.5; margin-top:10px; }
-  .err { color:#ff8a8a; font-size:13px; margin-top:10px; }
-  .picker { display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%;
-            padding:11px 30px 11px 13px; border-radius:12px; border:1px solid #37455c;
-            background:#222c3b; color:var(--txt); font-family:inherit; font-size:15px;
-            text-align:left; position:relative; box-shadow:0 1px 0 rgba(255,255,255,.04) inset; }
+  .addr { margin-top:6px; font-size:12.5px; line-height:1.4; color:var(--dim); display:-webkit-box;
+          -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  #useloc { min-height:40px; margin-top:7px; font-size:14px; }
+  .picker { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:2px;
+            width:100%; min-height:52px; padding:8px 25px 8px 11px; border-radius:12px; border:1px solid #37455c;
+            background:#222c3b; color:var(--txt); font-family:inherit; text-align:left; position:relative;
+            box-shadow:inset 0 1px 0 rgba(255,255,255,.04); }
   .picker:active { background:#2a3648; }
-  .picker::after { content:"⌄"; position:absolute; right:12px; top:50%; transform:translateY(-50%);
-                   color:#93a6c2; font-size:17px; line-height:1; }
-  .picker .k { color:var(--dim); font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; }
-  .picker .v { font-weight:600; font-size:15px; color:#fff; }
+  .picker::after { content:"⌄"; position:absolute; right:9px; top:50%; transform:translateY(-54%);
+                   color:#93a6c2; font-size:16px; line-height:1; }
+  .picker .k { color:var(--dim); font-size:9.5px; line-height:1.1; text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
+  .picker .v { color:#fff; font-size:14px; font-weight:650; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  #btnPlaces { margin-top:8px; flex-direction:row; align-items:center; justify-content:space-between; min-height:46px; }
+  #btnPlaces .v::after { content:""; }
+  .control-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .field { position:relative; min-width:0; }
+  .field > span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  input[type=date], input[type=time], select { width:100%; height:52px; padding:10px 9px; border-radius:12px;
+    border:1px solid #37455c; background:#222c3b; color:var(--txt); font-size:14px; font-family:inherit; appearance:none; }
+  .size-field { display:flex; flex-direction:column; justify-content:center; min-width:0; height:52px;
+                padding:7px 10px 5px; border:1px solid #37455c; border-radius:12px; background:#222c3b; }
+  .size-field span { font-size:9.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
+  .size-field b { color:#fff; font-size:12px; }
+  .size-field input { width:100%; margin:4px 0 0; accent-color:var(--accent); }
+  .actionbar { position:fixed; left:0; right:0; bottom:0; z-index:1500; max-width:744px; margin:0 auto;
+               padding:9px 12px calc(env(safe-area-inset-bottom) + 9px);
+               background:rgba(11,15,20,.92); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+               border-top:1px solid var(--line); }
+  #go { height:52px; font-size:16px; box-shadow:0 10px 24px rgba(37,99,235,.28); }
+  .err { margin:0; color:var(--danger); font-size:12.5px; line-height:1.35; text-align:center; }
+  .err:not(:empty) { padding:7px 4px 2px; }
+  .hint { font-size:12px; color:var(--dim); line-height:1.45; }
+  #outimg { display:none; width:100%; max-height:56vh; object-fit:contain; border-radius:13px; background:#05080c; }
+  #save { margin-top:10px; }
+  #exifinfo { margin-top:8px; word-break:break-word; }
+  #batch-results { display:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:10px; }
+  .batch-card { margin:0 !important; padding:8px !important; overflow:hidden; }
+  .batch-card img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; display:block; background:#05080c; }
+  .batch-card .hint { margin-top:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .batch-card button { min-height:42px; margin-top:7px; padding:9px 10px; font-size:14px; }
   .sheet { position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:flex-end;
            padding:12px; z-index:3000; }
   .sheet.show { display:flex; }
-  .sheet .inner { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:12px; width:100%; }
+  .sheet .inner { background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:12px; width:100%; max-width:720px; margin:0 auto; }
   .sheet button { margin-top:10px; }
   .sheet button:first-child { margin-top:0; }
-  .rowline { display:flex; gap:10px; margin-top:10px; }
+  .rowline { display:flex; gap:8px; }
   .rowline button { margin-top:0; }
+  @media (min-width:760px) {
+    .shell { padding:16px 16px 0; }
+    #map { height:230px; }
+    #preview { height:150px; }
+    #batch-results { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *, *::before, *::after { transition:none !important; scroll-behavior:auto !important; }
+  }
 </style>
 </head>
 <body>
 <header>
-  <img src="icon-180.png" alt="">
-  <div class="titles">
-    <h1>GeoStamp</h1>
-    <div class="by">by rhezka · v<span id="ver">1.1</span></div>
+  <div class="brand">
+    <img src="icon-180.png" alt="">
+    <div class="titles">
+      <h1>GeoStamp</h1>
+      <div class="by">by rhezka · v<span id="ver">1.6</span></div>
+    </div>
   </div>
+  <div id="netstat" class="netstat">●</div>
 </header>
 
-<div class="card">
-  <button id="addbtn">Add Photo</button>
-  <input id="file" type="file" accept="image/*,.heic,.heif" multiple>
+<main class="shell">
+  <section class="panel" aria-labelledby="photos-title">
+    <div class="panel-head">
+      <h2 id="photos-title">Photos</h2>
+      <span id="photocount" style="display:none"></span>
+      <div id="afterpick" class="mini-actions" style="display:none">
+        <button id="clear" class="ghost">Clear</button>
+      </div>
+    </div>
+    <button id="addbtn">Add photos</button>
+    <input id="file" type="file" accept="image/*,.heic,.heif" multiple>
+    <input id="cam" type="file" accept="image/*" capture="environment">
+    <div class="hint" id="loading" style="display:none;text-align:center">Loading photo…</div>
+    <div id="thumbstrip" aria-label="Selected photos"></div>
+    <img id="preview" alt="Selected photo preview">
+  </section>
 
-  <input id="cam" type="file" accept="image/*" capture="environment">
-  <div class="hint" id="photocount" style="display:none;text-align:center;margin-top:8px"></div>
-  <div class="hint" id="loading" style="display:none;text-align:center;margin-top:12px">Loading photo…</div>
-  <img id="preview" alt="">
-  <div class="rowline" id="afterpick" style="display:none">
-    <button id="clear" class="ghost">Clear</button>
-  </div>
-</div>
-
-<div class="card">
-  <div class="searchwrap">
-    <input id="q" type="search" placeholder="Search place or address" autocomplete="off">
-    <button class="qclear" id="qclear" aria-label="Clear">×</button>
-    <div id="hasil" class="hasil"></div>
-  </div>
-  <div id="map"></div>
-  <div class="hint" id="netstat" style="margin-top:8px"></div>
-  <div id="coord" class="coord" style="margin-top:12px;display:none">
-    <span id="coordtext"></span>
-    <button class="copybtn" id="copybtn" aria-label="Copy coordinates">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="9" y="9" width="11" height="11" rx="2"/>
-        <path d="M5 15V5a2 2 0 0 1 2-2h10"/>
-      </svg>
+  <section class="panel" aria-labelledby="location-title">
+    <div class="panel-head">
+      <h2 id="location-title">Location</h2>
+      <span class="panel-note">One point for every photo</span>
+    </div>
+    <div class="searchwrap">
+      <input id="q" type="search" placeholder="Search place, address, or paste coordinates" autocomplete="off">
+      <button class="qclear" id="qclear" aria-label="Clear search">×</button>
+      <div id="hasil" class="hasil"></div>
+    </div>
+    <div id="map"></div>
+    <div id="coord" class="coord" style="display:none">
+      <span id="coordtext"></span>
+      <button class="copybtn" id="copybtn" aria-label="Copy coordinates">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </button>
+    </div>
+    <span class="hint" id="copied" style="display:none">Copied</span>
+    <div id="addr" class="addr"></div>
+    <button id="useloc" class="ghost" style="display:none">Use current location</button>
+    <button class="picker" id="btnPlaces">
+      <span class="k">Saved Places</span><span class="v" id="valPlaces">None yet</span>
     </button>
-  </div>
-  <div class="hint" id="copied" style="display:none">Copied</div>
-  <div id="addr" class="addr"></div>
-  <button id="useloc" class="ghost" style="display:none;margin-top:8px">Use current location</button>
-  <button class="picker" id="btnPlaces" style="margin-top:12px">
-    <span class="k">Saved Places</span><span class="v" id="valPlaces">None yet</span>
-  </button>
-</div>
+  </section>
 
-<div class="card">
-  <div class="row">
-    <input id="tgl" type="date">
-    <input id="jam" type="time">
-  </div>
-  <select id="gaya" hidden>
-    <option value="satelit" selected>Satellite</option>
-    <option value="peta">Street map</option>
-  </select>
-  <select id="posisi" hidden>
-    <option value="bl" selected>Map left</option>
-    <option value="br">Map right</option>
-  </select>
-  <div class="row">
-    <button class="picker" id="btnGaya"><span class="k">Map Style</span><span class="v" id="valGaya">Satellite</span></button>
-    <button class="picker" id="btnPosisi"><span class="k">Map Position</span><span class="v" id="valPosisi">Left</span></button>
-  <button class="picker" id="btnZoom"><span class="k">Map Zoom</span><span class="v" id="valZoom">Auto</span></button>
-  </div>
-  <div style="margin-top:14px">
-    <input id="skala" type="range" min="50" max="150" step="5" value="100" style="width:100%">
-    <div class="hint" style="text-align:center">Size <b id="skalaval">100%</b></div>
-  </div>
-  <button id="go">Create Stamp</button>
-  <div id="err" class="err"></div>
-</div>
+  <section class="panel" aria-labelledby="stamp-title">
+    <div class="panel-head"><h2 id="stamp-title">Stamp</h2></div>
+    <select id="gaya" hidden>
+      <option value="satelit" selected>Satellite</option>
+      <option value="peta">Street map</option>
+    </select>
+    <select id="posisi" hidden>
+      <option value="bl" selected>Map left</option>
+      <option value="br">Map right</option>
+    </select>
+    <div class="control-grid">
+      <label class="field"><span>Date</span><input id="tgl" type="date"></label>
+      <label class="field"><span>Time</span><input id="jam" type="time"></label>
+      <button class="picker" id="btnGaya"><span class="k">Map Style</span><span class="v" id="valGaya">Satellite</span></button>
+      <button class="picker" id="btnPosisi"><span class="k">Map Position</span><span class="v" id="valPosisi">Left</span></button>
+      <button class="picker" id="btnZoom"><span class="k">Map Zoom</span><span class="v" id="valZoom">Auto</span></button>
+      <label class="size-field"><span>Size <b id="skalaval">100%</b></span><input id="skala" type="range" min="50" max="150" step="5" value="100"></label>
+    </div>
+  </section>
 
-<div class="card" id="outcard" style="display:none">
-  <img id="outimg" alt="">
-  <button id="save" style="display:none">Save to Photos</button>
-  <div class="hint" id="exifinfo" style="display:none"></div>
-  <div id="batch-results" style="display:none"></div>
+  <section class="panel" id="outcard" style="display:none" aria-labelledby="results-title">
+    <div class="panel-head"><h2 id="results-title">Result</h2></div>
+    <img id="outimg" alt="">
+    <button id="save" style="display:none">Save to Photos</button>
+    <div class="hint" id="exifinfo" style="display:none"></div>
+    <div id="batch-results"></div>
+  </section>
+</main>
+
+<div class="actionbar">
+  <div id="err" class="err" role="status" aria-live="polite"></div>
+  <button id="go" disabled>Create Stamp</button>
 </div>
 
 <div class="sheet" id="sheet">
   <div class="inner">
-    <button data-pick="cam">Camera</button>
-    <button data-pick="file" class="ghost">Choose from Library</button>
+    <button data-pick="cam">Take photo</button>
+    <button data-pick="file" class="ghost">Choose from library</button>
     <button data-close class="ghost">Cancel</button>
   </div>
 </div>
@@ -362,6 +425,45 @@
 
   let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastFile = null, lastB64 = null;
   let photoBatch = [];
+  let thumbURLs = [];
+  let inBatch = false;
+
+  function batchName(item, i){
+    return item?.file?.name || item?.name || `Photo ${i + 1}`;
+  }
+
+  function clearThumbStrip(){
+    const strip = $("thumbstrip");
+    if (strip){
+      strip.replaceChildren();
+      strip.style.display = "none";
+    }
+    thumbURLs.forEach(u => URL.revokeObjectURL(u));
+    thumbURLs = [];
+  }
+
+  function renderThumbStrip(items){
+    clearThumbStrip();
+    if (!items || items.length < 2) return;
+    const strip = $("thumbstrip");
+    items.forEach((item, i) => {
+      const src = item.file instanceof Blob ? URL.createObjectURL(item.file) : item.url;
+      if (!src) return;
+      if (item.file instanceof Blob) thumbURLs.push(src);
+      const fig = document.createElement("figure");
+      fig.className = "thumb";
+      const img = document.createElement("img");
+      img.alt = batchName(item, i);
+      img.src = src;
+      img.onerror = () => fig.remove();
+      const cap = document.createElement("figcaption");
+      cap.textContent = batchName(item, i);
+      cap.title = cap.textContent;
+      fig.append(img, cap);
+      strip.appendChild(fig);
+    });
+    if (strip.children.length) strip.style.display = "flex";
+  }
   let lat = null, lon = null, alamat = "", judul = "";
 
   // ---------- waktu bawaan: sekarang, WIB
@@ -570,6 +672,7 @@
   function loadPhoto(f, dariKamera){
     if (!f) return;
     photoBatch = [];
+    clearThumbStrip();
     $("photocount").style.display = "none";
     $("photocount").textContent = "";
     $("batch-results").replaceChildren();
@@ -649,6 +752,12 @@
 
   // hasil kamera bawaan iOS: berkas disajikan server lokal aplikasi
   window.geostampSetPhotoUrl = (url) => {
+    photoBatch = [];
+    clearThumbStrip();
+    $("photocount").style.display = "none";
+    $("photocount").textContent = "";
+    $("batch-results").replaceChildren();
+    $("batch-results").style.display = "none";
     $("loading").textContent = "Loading photo…";
     $("loading").style.display = "block";
     $("go").disabled = true;
@@ -1029,6 +1138,14 @@
 
   function clearAll(){
     photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = [];
+    clearThumbStrip();
+    $("photocount").style.display = "none";
+    $("photocount").textContent = "";
+    $("loading").style.display = "none";
+    $("go").disabled = true;
+    $("go").textContent = "Create Stamp";
+    $("batch-results").replaceChildren();
+    $("batch-results").style.display = "none";
     if (photoURL){ URL.revokeObjectURL(photoURL); photoURL = null; }
     if (outURL){ URL.revokeObjectURL(outURL); outURL = null; }
     $("preview").removeAttribute("src"); $("preview").style.display = "none";
@@ -1351,9 +1468,11 @@
 
     lastCanvas = canvas;
     await applyExif(canvas, when);
-    $("outcard").style.display = "block";
-    $("save").style.display = "block";
-    $("go").textContent = "Create Stamp";
+    if (!inBatch){
+      $("outcard").style.display = "block";
+      $("save").style.display = "block";
+    }
+    $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
     return lastB64;
   }
 
@@ -1373,9 +1492,10 @@
         try { exif = await exifr.parse(file, { gps:true }); } catch (e) {}
         const gps = gpsValid(exif?.latitude, exif?.longitude)
           ? { lat:exif.latitude, lon:exif.longitude } : null;
-        photoBatch.push({file, date:exifDate(exif), gps});
+        photoBatch.push({file, name:file.name, date:exifDate(exif), gps});
       }
       if (!photoBatch.length) throw new Error("No photos could be read.");
+      renderThumbStrip(photoBatch);
       const first = await decodeForBatch(photoBatch[0].file);
       photo = first.image; photoURL = first.url;
       $("preview").src = first.url;
@@ -1396,6 +1516,7 @@
       if (photoBatch[0].date) setWhen(photoBatch[0].date);
     } catch (e){
       photoBatch = [];
+      clearThumbStrip();
       $("loading").style.display = "none";
       $("go").disabled = false;
       $("err").textContent = e.message || "Could not read selected photos.";
@@ -1424,9 +1545,12 @@
       photo = first.image; photoURL = first.url;
       $("preview").src = first.url; $("preview").style.display = "block";
       $("afterpick").style.display = "flex";
-      $("photocount").textContent = `${photoBatch.length} photos selected`;
-      $("photocount").style.display = "block";
-      $("go").textContent = `Create ${photoBatch.length} Stamps`;
+      renderThumbStrip(photoBatch);
+      if (photoBatch.length > 1){
+        $("photocount").textContent = `${photoBatch.length} photos selected`;
+        $("photocount").style.display = "block";
+      } else clearThumbStrip();
+      $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
       if (photoBatch[0].gps){
         lat=photoBatch[0].gps.lat; lon=photoBatch[0].gps.lon;
         setPoint(lat,lon); map.setView([lat,lon],17);
@@ -1489,50 +1613,60 @@
     if(photoBatch.length===0)return renderSingle();
     if(lat===null){$("err").textContent="Set one location for this batch first.";return;}
     const manual={date:$("tgl").value,time:$("jam").value};
-    const results=$("batch-results"); results.replaceChildren(); results.style.display="block";
+    const results=$("batch-results"); results.replaceChildren(); results.style.display="grid";
     $("outimg").style.display="none"; $("save").style.display="none";
     $("outcard").style.display="block"; $("go").disabled=true;
     const outputs=[];
+    const failures=[];
     const sharedPoint={lat,lon};
+    inBatch = true;
     try {
       for(let i=0;i<photoBatch.length;i++){
         const item=photoBatch[i];
         $("go").textContent=`Working… ${i+1}/${photoBatch.length}`;
         $("loading").textContent=`Preparing ${i+1}/${photoBatch.length}…`;
         $("loading").style.display="block";
-        const loaded=await decodeForBatch(item.file || item);
-        photo=loaded.image; photoURL=loaded.url;
-        if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
-        lastB64=null;
-        lat=sharedPoint.lat; lon=sharedPoint.lon;
-        const b64=await renderSingle();
-        if(b64)outputs.push({name:item.file.name,b64});
-        URL.revokeObjectURL(loaded.url);
-        photo=null; photoURL=null;
+        let loaded = null;
+        try {
+          loaded = await decodeForBatch(item.file || item);
+          photo=loaded.image; photoURL=loaded.url;
+          if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
+          lastB64=null;
+          lat=sharedPoint.lat; lon=sharedPoint.lon;
+          const b64=await renderSingle();
+          if(b64) outputs.push({name:batchName(item, i), b64});
+          else failures.push(batchName(item, i));
+        } catch (e) {
+          console.warn("Batch item failed", item, e);
+          failures.push(batchName(item, i));
+        } finally {
+          if (loaded?.url) URL.revokeObjectURL(loaded.url);
+          photo=null; photoURL=null;
+        }
       }
       results.replaceChildren();
       for(const o of outputs){
-        const card=document.createElement("div");card.className="card";
-        const im=document.createElement("img"); im.src="data:image/jpeg;base64,"+o.b64; im.style.cssText="width:100%;border-radius:10px";
-        const label=document.createElement("div");label.className="hint";label.textContent=o.name;
+        const card=document.createElement("div");card.className="card batch-card";
+        const im=document.createElement("img"); im.src="data:image/jpeg;base64,"+o.b64; im.alt=o.name;
+        const label=document.createElement("div");label.className="hint";label.textContent=o.name;label.title=o.name;
         const save=document.createElement("button");save.textContent="Save photo";
-        save.onclick=()=>saveBatchImage(o.b64);
+        save.onclick=()=>saveBatchImage(o.b64, o.name);
         card.append(im,label,save);results.appendChild(card);
       }
       $("outimg").style.display="none"; $("save").style.display="none";
       $("exifinfo").style.display="none";
       $("loading").style.display="none";
-      photoBatch.forEach(x => { if (x.url) URL.revokeObjectURL(x.url); });
-    } catch(e){
-      $("err").textContent="Batch stopped: "+(e.message||"could not process photo");
-      $("loading").style.display="none";
+      if (failures.length){
+        $("err").textContent = `${outputs.length} created; ${failures.length} failed: ${failures.slice(0,3).join(", ")}${failures.length>3 ? "…" : ""}`;
+      }
     } finally {
+      inBatch = false;
       photo=null; photoURL=null;
       $("outimg").style.display="none"; $("save").style.display="none";
       $("go").disabled=false; $("go").textContent=`Create ${photoBatch.length} Stamps`;
     }
   }
-  async function saveBatchImage(b64){
+  async function saveBatchImage(b64, name){
     if(window.AndroidBridge?.saveStart && window.AndroidBridge?.saveChunk && window.AndroidBridge?.saveEnd){
       const bridge=window.AndroidBridge, CH=400000;
       bridge.saveStart(b64.length);
@@ -1542,7 +1676,7 @@
     if(window.AndroidBridge?.saveImage){window.AndroidBridge.saveImage(b64);return;}
     if(window.webkit?.messageHandlers?.saveBatchPhoto){window.webkit.messageHandlers.saveBatchPhoto.postMessage(b64);return;}
     if(window.webkit?.messageHandlers?.savePhoto){window.webkit.messageHandlers.savePhoto.postMessage(b64);return;}
-    const a=document.createElement("a");a.href="data:image/jpeg;base64,"+b64;a.download="geostamp.jpg";a.click();
+    const a=document.createElement("a");a.href="data:image/jpeg;base64,"+b64;a.download=name||"geostamp.jpg";document.body.appendChild(a);a.click();a.remove();
   }
 
   // EXIF hasil disamakan dengan stempel: GPS, tanggal, jam, zona waktu

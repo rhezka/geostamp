@@ -284,6 +284,13 @@ to ten selections. Photos are converted/served one at a time to avoid memory spi
 and time are preserved per file, while location is shared across the batch. Results show
 one preview and Save button each. This release is version 1.5.
 
+**17-12-2026, compact UI and batch fix.** The page was rebuilt as a short mobile flow:
+compact sticky action bar, cropped photo preview with a thumbnail strip for batches,
+shorter map, one-line address/coordinates, denser stamp controls, and two-column batch
+results. The batch crash (`item.file.name` on native items, which carry URL data instead
+of File objects) is fixed with one canonical name/index path; one failed photo no longer
+discards the rest of the batch. Version 1.6.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
