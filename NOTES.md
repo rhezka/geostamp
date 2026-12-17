@@ -319,6 +319,12 @@ Native saves report completion back to the page, individual results show Saving/
 Retry, and a Save all photos action saves the whole batch in sequence on native apps (or one
 multi-file share sheet on web where supported).
 
+**17-12-2026, roomier modern UI (1.11).** Applied one spacing and type scale across the
+app: 16 px page rhythm, 16 px panel padding, 54 px primary controls, 50 px search, 38 px
+segmented buttons, and 14–16 px control text. Settings moved to comfortable two-column
+rows, the map and preview gained breathing room, and the sticky action remains one tap
+away. Batch behaviour and auto-sizing from 1.10 are unchanged.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
