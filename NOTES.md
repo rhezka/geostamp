@@ -304,6 +304,14 @@ map, coordinates, and saved places; Results holds the finished image or batch tr
 badge count. Missing GPS now guides the user straight to Location, and a finished stamp
 opens Results. Leaflet is invalidated when the map tab becomes visible.
 
+**17-12-2026, readable controls and automatic stamp size (1.9).** The settings grid was
+cramped at phone width and the sticky Create button could remain disabled after a native
+batch selection. Controls now use two comfortable columns, batch preview no longer
+duplicates the thumbnail strip, and every selection path re-enables Create. Stamp size is
+automatic by source and orientation: camera 100%, gallery portrait 85%, gallery landscape
+150%; it reapplies per photo during batch rendering. Version 1.9 is verified with a
+two-photo portrait batch (slider 85%, Create enabled, two results, no console errors).
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

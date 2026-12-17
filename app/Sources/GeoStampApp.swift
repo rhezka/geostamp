@@ -321,6 +321,7 @@ struct ContentView: UIViewRepresentable {
                     let file = temp.appendingPathComponent(name)
                     guard (try? picked.0.write(to: file)) != nil else { return }
                     payloads[idx] = ["name": url.lastPathComponent,
+                                     "source": "library",
                                      "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
                                      "lat": picked.1 as Any? ?? NSNull(),
                                      "lon": picked.2 as Any? ?? NSNull(),

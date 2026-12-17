@@ -177,6 +177,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     val file = item.file ?: return@mapIndexedNotNull null
                     mapOf(
                         "name" to uris[i].lastPathSegment.orEmpty(),
+                        "source" to if (fromCamera) "camera" else "library",
                         "url" to "https://appassets.androidplatform.net/photo/${file.name}",
                         "lat" to (item.lat as Any? ?: org.json.JSONObject.NULL), "lon" to (item.lon as Any? ?: org.json.JSONObject.NULL),
                         "millis" to (item.millis as Any? ?: org.json.JSONObject.NULL)
@@ -193,7 +194,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     val ms = item["millis"].toString()
                     val url = org.json.JSONObject.quote(item["url"] as String)
                     val name = org.json.JSONObject.quote(item["name"] as String)
-                    web.evaluateJavascript("window.geostampSetSingleUrl($url,$name,$la,$lo,$ms)", null)
+                    val src = org.json.JSONObject.quote(item["source"] as String)
+                    web.evaluateJavascript("window.geostampSetSingleUrl($url,$name,$la,$lo,$ms,$src)", null)
                 }
                 if (!fromCamera && picked.any { it.file != null && it.lat == null }) {
                     Toast.makeText(this@MainActivity,

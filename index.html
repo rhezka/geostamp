@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.8">
+<meta name="app-version" content="1.9">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -124,11 +124,11 @@
   .picker .v { color:#fff; font-size:14px; font-weight:650; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
   #btnPlaces { margin-top:8px; flex-direction:row; align-items:center; justify-content:space-between; min-height:46px; }
   #btnPlaces .v::after { content:""; }
-  .control-grid { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1.08fr) minmax(0,1.28fr); gap:8px; }
+  .control-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 8px; }
   .field { position:relative; min-width:0; }
   .field > span { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   input[type=date], input[type=time], select { width:100%; height:52px; padding:10px 7px; border-radius:12px;
-    border:1px solid #37455c; background:#222c3b; color:var(--txt); font-size:12px; font-family:inherit; appearance:none; }
+    border:1px solid #37455c; background:#222c3b; color:var(--txt); font-size:14px; font-family:inherit; appearance:none; }
   .size-field { display:flex; flex-direction:column; justify-content:center; min-width:0; height:52px;
                 padding:7px 10px 5px; border:1px solid #37455c; border-radius:12px; background:#222c3b; }
   .size-field span { font-size:9.5px; color:var(--dim); text-transform:uppercase; letter-spacing:.07em; white-space:nowrap; }
@@ -161,13 +161,13 @@
   .rowline { display:flex; gap:8px; }
   .rowline button { margin-top:0; }
   .seg-field { min-width:0; }
-  .seg-field > span { display:block; margin:0 2px 5px; font-size:9.5px; line-height:1;
+  .seg-field > span { display:block; margin:0 2px 6px; font-size:10px; line-height:1;
                       letter-spacing:.09em; text-transform:uppercase; color:var(--dim); white-space:nowrap; }
   .segmented { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:3px; padding:3px;
                background:#0d141d; border:1px solid var(--line); border-radius:11px; }
   .segmented button { min-height:34px; margin:0; padding:6px 3px; border-radius:8px; background:transparent;
-                      color:#8fa1b7; font-size:10.5px; font-weight:650; white-space:nowrap; }
-  #segZoom button { font-size:10px; padding-inline:1px; }
+                      color:#8fa1b7; font-size:12px; font-weight:650; white-space:nowrap; }
+  #segZoom button { font-size:11px; padding-inline:2px; }
   .segmented button.active { background:#2b3b52; color:#fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
   .segmented button:active { transform:scale(.98); }
   @media (min-width:760px) {
@@ -188,7 +188,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.8</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.9</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -478,6 +478,24 @@
   let thumbURLs = [];
   let inBatch = false;
 
+  function setStampSize(pct){
+    const slider = $("skala");
+    if (!slider) return;
+    const v = Math.max(50, Math.min(150, Math.round(Number(pct) || 100)));
+    slider.value = String(v);
+    const label = $("skalaval");
+    if (label) label.textContent = v + "%";
+  }
+
+  function autoSizeFor(img, source){
+    if (source === "camera") return 100;
+    const w = img?.naturalWidth || img?.width || 0;
+    const h = img?.naturalHeight || img?.height || 0;
+    if (w > h) return 150;
+    if (h > w) return 85;
+    return 100;
+  }
+
   function batchName(item, i){
     return item?.file?.name || item?.name || `Photo ${i + 1}`;
   }
@@ -513,6 +531,8 @@
       strip.appendChild(fig);
     });
     if (strip.children.length) strip.style.display = "flex";
+    const preview = $("preview");
+    if (preview) preview.style.display = items.length > 1 ? "none" : preview.style.display;
   }
   let lat = null, lon = null, alamat = "", judul = "";
 
@@ -749,6 +769,7 @@
       $("preview").style.display = "block";
       $("afterpick").style.display = "flex";
       selesai();
+      setStampSize(dariKamera ? 100 : autoSizeFor(img, "library"));
       if (dariKamera) useNow();
       else bacaExif(f, myPhoto);
     };
@@ -823,6 +844,7 @@
       $("afterpick").style.display = "flex";
       $("loading").style.display = "none";
       $("go").disabled = false;
+      setStampSize(100);
       useNow();                       // waktu selalu diambil ulang per foto
     };
     im.onerror = () => {
@@ -1572,10 +1594,11 @@
       const first = await decodeForBatch(photoBatch[0].file);
       photo = first.image; photoURL = first.url;
       $("preview").src = first.url;
-      $("preview").style.display = "block";
+      $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
       $("afterpick").style.display = "flex";
       $("loading").style.display = "none";
       $("go").disabled = false;
+      setStampSize(autoSizeFor(first.image, "library"));
       $("photocount").textContent = `${photoBatch.length} photos selected`;
       $("photocount").style.display = "block";
       $("go").textContent = `Create ${photoBatch.length} Stamps`;
@@ -1597,8 +1620,8 @@
     }
   }
 
-  window.geostampSetSingleUrl = async (url, name, la, lo, millis) => {
-    const payload = JSON.stringify([{url,name,lat:Number.isFinite(la)?la:null,
+  window.geostampSetSingleUrl = async (url, name, la, lo, millis, source) => {
+    const payload = JSON.stringify([{url,name,source:source||"library",lat:Number.isFinite(la)?la:null,
       lon:Number.isFinite(lo)?lo:null,millis:Number.isFinite(millis)?millis:null}]);
     window.geostampSetBatch(btoa(unescape(encodeURIComponent(payload))));
   };
@@ -1612,12 +1635,15 @@
         url: it.url,
         name: it.name || `photo-${i+1}.jpg`,
         date: Number.isFinite(it.millis) ? new Date(it.millis) : null,
+        source: it.source || "library",
         gps: gpsValid(it.lat, it.lon) ? {lat:it.lat,lon:it.lon} : null
       }));
       if (!photoBatch.length) throw new Error("No readable photos selected.");
       const first = await decodeForBatch(photoBatch[0]);
       photo = first.image; photoURL = first.url;
-      $("preview").src = first.url; $("preview").style.display = "block";
+      $("go").disabled = false;
+      setStampSize(autoSizeFor(first.image, photoBatch[0].source || "library"));
+      $("preview").src = first.url; $("preview").style.display = photoBatch.length > 1 ? "none" : "block";
       $("afterpick").style.display = "flex";
       renderThumbStrip(photoBatch);
       if (photoBatch.length > 1){
@@ -1637,7 +1663,10 @@
         if (photoBatch[0].date) setWhen(photoBatch[0].date);
         $("go").textContent = "Create Stamp";
       }
-    } catch(e){ $("err").textContent=e.message||"Could not read selected photos."; }
+    } catch(e){
+      $("go").disabled = photoBatch.length === 0;
+      $("err").textContent=e.message||"Could not read selected photos.";
+    }
   };
 
   async function safeGps(file){
