@@ -336,6 +336,11 @@ title style. Verified in Chromium with mixed portrait/landscape files, radius ji
 EXIF-mode distinct coordinates/times, viewer/edit flow, thumbnail removal, and no console
 errors.
 
+**17-12-2026, one contextual bottom action (1.12.1).** The sticky bottom button is now the
+only save-all control: Create on the Create tab, hidden on Location, and Save all/Save on
+Results. The separate in-panel Save all button is suppressed, as is the duplicate single
+Save button while Results is active.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
