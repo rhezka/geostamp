@@ -295,12 +295,49 @@ struct ContentView: UIViewRepresentable {
 
         func openPhotoLibrary(from web: WKWebView) {
             self.webView = web
+            // Izin baca galeri diperlukan supaya hasil PHPicker membawa
+            // assetIdentifier. Tanpa itu aplikasi hanya menerima salinan
+            // berkas dari PHPicker, yang metadata lokasinya bisa sudah
+            // dibersihkan iOS (terutama foto HEIC), sehingga koordinat
+            // foto yang sebenarnya ada terbaca kosong. Bila izin ditolak
+            // atau terbatas, pemilih foto tetap dibuka dan aplikasi
+            // berjalan seperti sebelumnya dengan GPS berkas sebagai
+            // cadangan.
+            let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            if status == .notDetermined {
+                PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
+                    DispatchQueue.main.async { self?.presentPhotoPicker() }
+                }
+            } else {
+                presentPhotoPicker()
+            }
+        }
+
+        private func presentPhotoPicker() {
             var cfg = PHPickerConfiguration(photoLibrary: .shared())
             cfg.selectionLimit = 10
             cfg.filter = .images
+            // Minta representasi apa adanya, jangan transkode otomatis,
+            // supaya EXIF pada berkas cadangan tidak ikut hilang.
+            cfg.preferredAssetRepresentationMode = .current
             let picker = PHPickerViewController(configuration: cfg)
             picker.delegate = self
             topController()?.present(picker, animated: true)
+        }
+
+        /// Koordinat dan waktu asli foto dari PHAsset. Ini sumber utama:
+        /// PHAsset.location adalah lokasi yang dicatat iOS untuk foto itu,
+        /// tidak bergantung pada salinan berkas dari PHPicker.
+        private func assetMeta(_ identifier: String?) -> (Double?, Double?, Double?) {
+            guard let identifier = identifier else { return (nil, nil, nil) }
+            let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            guard status == .authorized || status == .limited else { return (nil, nil, nil) }
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil)
+            guard let asset = assets.firstObject else { return (nil, nil, nil) }
+            let lat = asset.location?.coordinate.latitude
+            let lon = asset.location?.coordinate.longitude
+            let millis = asset.creationDate.map { $0.timeIntervalSince1970 * 1000 }
+            return (lat, lon, millis)
         }
 
         func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
@@ -312,6 +349,9 @@ struct ContentView: UIViewRepresentable {
             let temp = FileManager.default.temporaryDirectory
             for (idx, result) in limited.enumerated() {
                 group.enter()
+                // Ambil metadata asli dari PHAsset sebelum berkas dimuat;
+                // nil bila izin galeri tidak diberikan.
+                let meta = assetMeta(result.assetIdentifier)
                 result.itemProvider.loadFileRepresentation(forTypeIdentifier: "public.image") { [weak self] url, _ in
                     defer { group.leave() }
                     guard let self = self, let url = url,
@@ -320,12 +360,16 @@ struct ContentView: UIViewRepresentable {
                     let name = "geostamp-batch-\(UUID().uuidString).jpg"
                     let file = temp.appendingPathComponent(name)
                     guard (try? picked.0.write(to: file)) != nil else { return }
+                    // PHAsset sumber utama, GPS dari berkas jadi cadangan.
+                    let lat = meta.0 ?? picked.1
+                    let lon = meta.1 ?? picked.2
+                    let millis = meta.2 ?? picked.3
                     payloads[idx] = ["name": url.lastPathComponent,
                                      "source": "library",
                                      "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
-                                     "lat": picked.1 as Any? ?? NSNull(),
-                                     "lon": picked.2 as Any? ?? NSNull(),
-                                     "millis": picked.3 as Any? ?? NSNull()]
+                                     "lat": lat as Any? ?? NSNull(),
+                                     "lon": lon as Any? ?? NSNull(),
+                                     "millis": millis as Any? ?? NSNull()]
                 }
             }
             group.notify(queue: .main) {
@@ -344,8 +388,8 @@ struct ContentView: UIViewRepresentable {
             if let exif = try? CGImageSourceCreateWithURL(tmp as CFURL, nil),
                let props = CGImageSourceCopyPropertiesAtIndex(exif, 0, nil) as? [CFString: Any] {
                 if let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any],
-                   let la = gps[kCGImagePropertyGPSLatitude] as? Double,
-                   let lo = gps[kCGImagePropertyGPSLongitude] as? Double {
+                   let la = (gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
+                   let lo = (gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue {
                     lat = (gps[kCGImagePropertyGPSLatitudeRef] as? String == "S") ? -la : la
                     lon = (gps[kCGImagePropertyGPSLongitudeRef] as? String == "W") ? -lo : lo
                 }

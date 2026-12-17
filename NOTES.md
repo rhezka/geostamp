@@ -367,6 +367,20 @@ than one photo needs it; result previews label the point source. Android picker 
 request the original media URI and MediaStore fallback is restricted to the matching media
 ID/date, instead of accepting an arbitrary first row. Landscape panels are centred.
 
+
+**17-12-2026, iOS gallery coordinates read from PHAsset (1.13.3).** Photos picked
+from the iOS gallery could report no coordinates even when the photo itself has
+a location. The picker never requested Photo Library read access, so PHPicker
+results carried no assetIdentifier and the app only received the file copy from
+`loadFileRepresentation(public.image)`, whose location metadata iOS may strip
+or transcode away, especially for HEIC. The app now requests read access before
+opening the picker, takes latitude, longitude, and creation date from
+`PHAsset.location` and `PHAsset.creationDate` as the primary source, and keeps
+file EXIF GPS as fallback. If access is denied or limited, the picker still
+opens and photos without coordinates fall back to the shared map point as
+before. The picker also asks for the current asset representation instead of
+automatic transcoding. Android behaviour is unchanged.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

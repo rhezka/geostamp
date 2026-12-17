@@ -35,7 +35,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Dipakai untuk memotret langsung dari aplikasi.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Dipakai untuk memilih foto dari galeri.</string>
+	<string>Dipakai untuk memilih foto dari galeri dan membaca koordinat serta waktu asli foto itu, supaya stempel memakai lokasi foto yang sebenarnya.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Dipakai untuk menyimpan hasil stempel ke galeri.</string>
 	<key>NSAppTransportSecurity</key>
