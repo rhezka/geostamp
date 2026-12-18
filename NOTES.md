@@ -569,3 +569,30 @@ The four batch settings (date, time, coordinates, address) now show
 prominently in the Create tab above the preview and the Create button,
 for a single photo as well as a batch, without tapping a photo or
 opening any folded panel.
+
+**18-12-2026, grid like arranging PDF pages, photo window (1.13.13).**
+The owner reported on 1.13.12 that he could not scroll to see the other
+photos and dragging still did not work, and that the preview of the
+first photo appeared far below. Cause: thumbnails used touch-action
+pan-y inside a horizontal strip, which kills horizontal scrolling of
+the strip, and a horizontal move immediately became a drag, so scroll
+and drag fought each other. At his suggestion the strip is gone:
+photos now sit in a wrapping three-column grid like arranging PDF
+pages, all reachable with ordinary page scrolling, no horizontal
+scroll at all. A plain swipe scrolls the page; a long press (380ms)
+lifts the photo, dragging moves it in two dimensions across rows
+while the others shift to make room, releasing drops it; move buttons
+remain. Tapping a thumbnail opens a full-screen photo window with a
+clear close button, "Foto N dari M" position, and left/right move
+buttons to reorder from inside the window; closing returns to the
+grid with the new order. The preview now sits directly under the grid,
+above the move buttons and the four batch settings. Verified with
+touch events in headless Chromium at 390px with eight photos: grid
+3 columns x 3 rows, strip scroll width equals client width (328),
+document width 390, preview top 680 bottom 812 inside the 844px first
+screen, swipe scrolled the page to scrollY 341 with order unchanged,
+long-press drag moved photo 1 from row one to row two (order wa-2,
+wa-3, wa-4, wa-5, wa-1, wa-6, wa-7, wa-8), tap opened the window,
+its move button reordered, close returned to the grid, and the move
+buttons under the grid also reordered. Stamp font size rules
+unchanged.

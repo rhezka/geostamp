@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.12">
+<meta name="app-version" content="1.13.13">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -112,6 +112,18 @@
     display:flex; align-items:center; justify-content:center; pointer-events:none; }
   .thumb.dragging { opacity:.92; }
   .thumb.lifted { z-index:9; }
+  .thumb.lifted .thumb-num { background:var(--accent); }
+  /* Jendela pratinjau foto: klik thumbnail membuka layar penuh */
+  #photoWindow { display:none; position:fixed; inset:0; z-index:4000; background:rgba(4,7,11,.97);
+    flex-direction:column; padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 14px); }
+  #photoWindow.open { display:flex; }
+  #pwTop { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
+  #pwPos { font-size:16px; font-weight:700; }
+  #pwClose { min-height:48px; padding:0 18px; font-size:16px; font-weight:700; border-radius:12px; }
+  #pwImg { flex:1; min-height:0; width:100%; object-fit:contain; border-radius:14px; background:#0f1620; }
+  #pwBar { display:flex; align-items:stretch; gap:10px; margin-top:12px; }
+  #pwBar button { flex:1; min-height:56px; font-size:16px; font-weight:700; border-radius:14px; }
+  #pwBar button:disabled { opacity:.35; }
   .thumb.lifted .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:13px;
     box-shadow:0 10px 24px rgba(0,0,0,.55); }
   .thumb img { -webkit-user-drag:none; user-select:none; -webkit-user-select:none; }
@@ -124,17 +136,17 @@
   #movebar button:disabled { opacity:.35; }
   #movePos { display:flex; align-items:center; justify-content:center; min-width:76px;
     font-size:14px; font-weight:700; color:var(--dim); }
-  #thumbstrip { display:none; gap:10px; overflow-x:auto; padding:12px 1px 4px; scrollbar-width:none; }
-  #thumbstrip::-webkit-scrollbar { display:none; }
-  .thumb { position:relative; flex:0 0 116px; width:116px; transition:transform .18s ease; margin:0; scroll-snap-align:start; touch-action:pan-y; }
-  .thumb-main { width:116px; height:116px; min-height:116px; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
+  #thumbstrip { display:none; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:12px 1px 4px; }
+  .thumb { position:relative; transition:transform .18s ease; margin:0; touch-action:pan-x pan-y;
+           -webkit-touch-callout:none; user-select:none; -webkit-user-select:none; }
+  .thumb-main { width:100%; aspect-ratio:1/1; min-height:0; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
   .thumb-main:active { transform:scale(.97); }
   .thumb.selected img { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(59,130,246,.55); }
   .thumb-remove { position:absolute; top:2px; right:2px; width:32px; height:32px; min-height:32px;
                   padding:0; margin:0; border-radius:50%; background:rgba(5,8,12,.78); color:#fff;
                   border:1px solid rgba(255,255,255,.35); font-size:16px; line-height:1; z-index:2; }
   .thumb-remove:active { background:#b91c1c; transform:scale(.94); }
-  .thumb img { display:block; width:116px; height:116px; object-fit:cover; border-radius:10px;
+  .thumb img { display:block; width:100%; height:100%; aspect-ratio:1/1; object-fit:cover; border-radius:10px; pointer-events:none;
                border:1px solid var(--line); background:#0f1620; }
   .thumb figcaption { margin-top:5px; font-size:11px; min-height:13px; line-height:1.2; color:var(--dim); text-align:center;
                       white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -295,7 +307,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.12</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.13</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -330,6 +342,7 @@
     <input id="cam" type="file" accept="image/*" capture="environment">
     <div class="hint" id="loading" style="display:none;text-align:center">Loading photo…</div>
     <div id="thumbstrip" aria-label="Selected photos"></div>
+    <img id="preview" alt="Selected photo preview">
     <div id="movebar"><button type="button" id="moveLeft" class="ghost">◀ Geser</button><span id="movePos"></span><button type="button" id="moveRight" class="ghost">Geser ▶</button></div>
     <div id="batchsimple" aria-label="Pengaturan batch">
       <h3>Pengaturan batch</h3>
@@ -356,7 +369,6 @@
         <button type="button" id="batchAddr" class="ghost">Perbarui alamat</button>
       </div>
     </div>
-    <img id="preview" alt="Selected photo preview">
     <details class="perwrap" id="perwrap"><summary>Atur foto ini</summary>
     <div id="perphoto" aria-label="Pengaturan foto terpilih">
       <h3>Foto terpilih: <span id="perName"></span></h3>
@@ -469,6 +481,11 @@
   </figure>
 </div>
 
+<div id="photoWindow" role="dialog" aria-modal="true" aria-label="Pratinjau foto">
+  <div id="pwTop"><span id="pwPos">Foto 1/1</span><button type="button" id="pwClose" class="ghost">✕ Tutup</button></div>
+  <img id="pwImg" alt="Pratinjau foto terpilih">
+  <div id="pwBar"><button type="button" id="pwLeft" class="ghost">◀ Geser</button><button type="button" id="pwRight" class="ghost">Geser ▶</button></div>
+</div>
 <script src="exifr.min.js"></script>
 <script src="leaflet/leaflet.js"></script>
 <script>
@@ -735,65 +752,127 @@
     else { renderThumbStrip(photoBatch); syncBatchPanel(); updatePerPanel(); }
   }
   let suppressThumbClick = false;
+  let photoWindowIndex = -1;
+  function syncPhotoWindow(){
+    const w = $("photoWindow"); if (!w || !w.classList.contains("open")) return;
+    const item = photoBatch[photoWindowIndex];
+    if (!item){ closePhotoWindow(); return; }
+    $("pwPos").textContent = `Foto ${photoWindowIndex + 1} dari ${photoBatch.length}` + (photoWindowIndex === 0 ? " · pertama" : "");
+    $("pwLeft").disabled = photoWindowIndex <= 0;
+    $("pwRight").disabled = photoWindowIndex >= photoBatch.length - 1;
+    const src = item._thumbSrc || item.url;
+    if (src && $("pwImg").src !== src) $("pwImg").src = src;
+  }
+  function openPhotoWindow(i){
+    if (!photoBatch[i]) return;
+    photoWindowIndex = i;
+    $("photoWindow").classList.add("open");
+    syncPhotoWindow();
+    selectBatchItem(i);
+  }
+  function closePhotoWindow(){
+    photoWindowIndex = -1;
+    $("photoWindow").classList.remove("open");
+  }
+  function movePhotoWindow(dir){
+    const from = photoWindowIndex, to = from + dir;
+    if (from < 0 || to < 0 || to >= photoBatch.length) return;
+    selectedBatchIndex = from;
+    moveBatchItem(from, to);
+    photoWindowIndex = to;
+    selectedBatchIndex = to;
+    markSelectedThumb();
+    syncPhotoWindow();
+  }
   function attachThumbDrag(fig, i){
-    let startX = 0, startY = 0, pid = null, lifted = false, timer = null, target = i, lastX = 0, scrollTimer = null;
+    // Model atur halaman PDF: geser biasa = scroll halaman, tahan lama = angkat lalu seret.
+    let startX = 0, startY = 0, activeId = null, lifted = false, cancelled = false,
+        timer = null, target = i, cells = [];
     const strip = $("thumbstrip");
-    const step = () => fig.offsetWidth + 10;
+    function cellPositions(){
+      return [...strip.children].map(el => ({ x: el.offsetLeft, y: el.offsetTop }));
+    }
     function siblingsShift(){
       [...strip.children].forEach((el, k) => {
         if (el === fig) return;
-        let t = "";
-        if (target > i && k > i && k <= target) t = `translateX(${-step()}px)`;
-        if (target < i && k < i && k >= target) t = `translateX(${step()}px)`;
-        el.style.transform = t;
+        let slot = k;
+        if (target > i && k > i && k <= target) slot = k - 1;
+        if (target < i && k < i && k >= target) slot = k + 1;
+        const dx = cells[slot].x - cells[k].x, dy = cells[slot].y - cells[k].y;
+        el.style.transform = (dx || dy) ? `translate(${dx}px,${dy}px)` : "";
       });
     }
     function lift(){
-      if (lifted) return; lifted = true;
+      if (lifted || activeId === null) return;
+      lifted = true; target = i; cells = cellPositions();
       fig.classList.add("lifted","dragging"); fig.style.transition = "none"; fig.style.zIndex = 9;
-      try { fig.setPointerCapture(pid); } catch(_){}
+      fig.style.transform = "scale(1.06)";
       if (navigator.vibrate) navigator.vibrate(15);
-      scrollTimer = setInterval(() => {
-        const r = strip.getBoundingClientRect();
-        if (lastX < r.left + 44) strip.scrollLeft -= 9;
-        else if (lastX > r.right - 44) strip.scrollLeft += 9;
-      }, 30);
     }
-    fig.addEventListener("pointerdown", e => {
-      if (e.target.closest(".thumb-remove")) return;
-      startX = lastX = e.clientX; startY = e.clientY; pid = e.pointerId; lifted = false; target = i;
-timer = setTimeout(lift, 240);
-    });
-    fig.addEventListener("pointermove", e => {
-      if (pid !== e.pointerId) return;
-      lastX = e.clientX;
-      const dx = e.clientX - startX, dy = e.clientY - startY;
+    function begin(x, y, id){
+      startX = x; startY = y; activeId = id; lifted = false; cancelled = false; target = i;
+      clearTimeout(timer);
+      timer = setTimeout(lift, 380);
+    }
+    function move(x, y, ev){
+      if (activeId === null || cancelled) return;
+      const dx = x - startX, dy = y - startY;
       if (!lifted){
-        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)){
-          clearTimeout(timer); timer = null; lift(); // geser mendatar = mulai menyeret
-        } else if (Math.abs(dy) > 12){ clearTimeout(timer); timer = null; return; }
-        else return;
+        if (Math.hypot(dx, dy) > 10){ // gerakan biasa: scroll halaman, bukan drag
+          cancelled = true; clearTimeout(timer); timer = null;
+        }
+        return;
       }
-      e.preventDefault();
-      fig.style.transform = `translateX(${dx}px) scale(1.07)`;
-      target = Math.max(0, Math.min(photoBatch.length - 1, i + Math.round(dx / step())));
-      siblingsShift();
-    });
-    const end = e => {
-      if (pid !== e.pointerId) return;
-      clearTimeout(timer); timer = null; clearInterval(scrollTimer); scrollTimer = null;
-      const was = lifted; lifted = false; pid = null;
-      fig.classList.remove("lifted","dragging"); fig.style.transform = ""; fig.style.zIndex = ""; fig.style.transition = "";
+      if (ev && ev.cancelable) ev.preventDefault(); // kunci scroll selama menyeret
+      fig.style.transform = `translate(${dx}px,${dy}px) scale(1.06)`;
+      const cx = cells[i].x + fig.offsetWidth / 2 + dx;
+      const cy = cells[i].y + fig.offsetHeight / 2 + dy;
+      let best = i, bestD = Infinity;
+      cells.forEach((c, k) => {
+        const d = Math.hypot(c.x + fig.offsetWidth / 2 - cx, c.y + fig.offsetHeight / 2 - cy);
+        if (d < bestD){ bestD = d; best = k; }
+      });
+      if (best !== target){ target = best; siblingsShift(); }
+    }
+    function finish(){
+      if (activeId === null) return;
+      clearTimeout(timer); timer = null;
+      const was = lifted; lifted = false; activeId = null; cancelled = false;
+      fig.classList.remove("lifted","dragging");
+      fig.style.transform = ""; fig.style.zIndex = ""; fig.style.transition = "";
       [...strip.children].forEach(el => { if (el !== fig) el.style.transform = ""; });
       if (was){
-        suppressThumbClick = true; setTimeout(() => suppressThumbClick = false, 350);
-        if (target !== i){ moveBatchItem(i, target); selectBatchItem(selectedBatchIndex); }
+        suppressThumbClick = true; setTimeout(() => suppressThumbClick = false, 400);
+        if (target !== i){ selectedBatchIndex = i; moveBatchItem(i, target); selectedBatchIndex = target; markSelectedThumb(); }
         else renderThumbStrip(photoBatch);
       }
+    }
+    // Sentuh: touchmove non-pasif supaya sesudah terangkat scroll bisa dikunci.
+    fig.addEventListener("touchstart", e => {
+      if (e.target.closest(".thumb-remove")) return;
+      const t = e.changedTouches[0]; begin(t.clientX, t.clientY, "t" + t.identifier);
+    }, { passive: true });
+    fig.addEventListener("touchmove", e => {
+      const t = [...e.changedTouches].find(t => "t" + t.identifier === activeId);
+      if (t) move(t.clientX, t.clientY, e);
+    }, { passive: false });
+    const touchEnd = e => {
+      if ([...e.changedTouches].some(t => "t" + t.identifier === activeId)) finish();
     };
-    fig.addEventListener("pointerup", end);
-    fig.addEventListener("pointercancel", end);
-    fig.addEventListener("contextmenu", e => { if (lifted) e.preventDefault(); });
+    fig.addEventListener("touchend", touchEnd);
+    fig.addEventListener("touchcancel", touchEnd);
+    // Mouse / pena saja, sentuh sudah ditangani di atas.
+    fig.addEventListener("pointerdown", e => {
+      if (e.pointerType === "touch" || e.target.closest(".thumb-remove")) return;
+      begin(e.clientX, e.clientY, "p" + e.pointerId);
+    });
+    fig.addEventListener("pointermove", e => {
+      if ("p" + e.pointerId === activeId) move(e.clientX, e.clientY, e);
+    });
+    const pointerEnd = e => { if ("p" + e.pointerId === activeId) finish(); };
+    fig.addEventListener("pointerup", pointerEnd);
+    fig.addEventListener("pointercancel", pointerEnd);
+    fig.addEventListener("contextmenu", e => e.preventDefault());
   }
   function applyMainAnchor(){
     const m = mainItem(); if (!m) return;
@@ -830,6 +909,7 @@ timer = setTimeout(lift, 240);
       const src = item.file instanceof Blob ? URL.createObjectURL(item.file) : item.url;
       if (!src) return;
       if (item.file instanceof Blob) thumbURLs.push(src);
+      item._thumbSrc = src;
       const fig = document.createElement("div");
       fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "");
       fig.dataset.index = i;
@@ -842,7 +922,7 @@ timer = setTimeout(lift, 240);
       img.src = src;
       img.onerror = () => fig.remove();
       main.appendChild(img);
-      main.addEventListener("click", () => { if (!suppressThumbClick) selectBatchItem(i); });
+      main.addEventListener("click", () => { if (!suppressThumbClick) openPhotoWindow(i); });
       const del = document.createElement("button");
       del.type = "button";
       del.className = "thumb-remove";
@@ -860,7 +940,7 @@ fig.append(main, del, num, cap);
       attachThumbDrag(fig, i);
       strip.appendChild(fig);
     });
-    if (strip.children.length) strip.style.display = "flex";
+    if (strip.children.length) strip.style.display = "grid";
     const preview = $("preview");
     if (preview && items.length > 1) preview.style.display = "block";
   }
@@ -1875,6 +1955,9 @@ fig.append(main, del, num, cap);
     perOf(item).size = Number(e.target.value) || null;
     updatePerPanel();
   });
+  $("pwClose").addEventListener("click", closePhotoWindow);
+  $("pwLeft").addEventListener("click", () => movePhotoWindow(-1));
+  $("pwRight").addEventListener("click", () => movePhotoWindow(1));
   $("moveLeft").addEventListener("click", () => { if (selectedBatchIndex > 0){ moveBatchItem(selectedBatchIndex, selectedBatchIndex - 1); selectBatchItem(selectedBatchIndex); } });
   $("moveRight").addEventListener("click", () => { if (selectedBatchIndex < photoBatch.length - 1){ moveBatchItem(selectedBatchIndex, selectedBatchIndex + 1); selectBatchItem(selectedBatchIndex); } });
   $("perUseMap").addEventListener("click", () => {
