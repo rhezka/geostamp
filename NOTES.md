@@ -460,3 +460,7 @@ order from the start time, with Manual available. The confusing source
 buttons (batch/GPS/scatter/shared/manual/first photo) no longer sit in the
 main flow; per-photo settings remain collapsed as an escape hatch and
 photos without EXIF stay marked. Stamp font size rules are unchanged.
+Clarified the same day: those batch defaults are mainly for photos without
+EXIF. A photo with EXIF keeps its own date, time, coordinate, and address
+unless changed; only missing data is filled from the batch settings, which
+are seeded from the first photo with data or set by the owner.

@@ -316,7 +316,7 @@
     <img id="preview" alt="Selected photo preview">
     <div id="batchsimple" aria-label="Pengaturan batch">
       <h3>Pengaturan batch</h3>
-      <div class="hint">Tanggal dan koordinat sama untuk semua foto. Tiap foto mendapat titik acak 0-25 meter dari koordinat itu, tidak persis sama. Alamat mengikuti koordinat. Jam berjarak acak 3-7 menit.</div>
+      <div class="hint">Foto ber-EXIF tetap memakai tanggal, jam, dan koordinat aslinya. Pengaturan ini untuk foto tanpa EXIF: satu tanggal, satu koordinat dengan titik acak 0-25 meter per foto, alamat sama mengikuti koordinat, jam berjarak acak 3-7 menit.</div>
       <div class="per-grid">
         <label class="field"><span>1. Tanggal</span><input id="tgl" type="date"></label>
         <label class="field"><span>2. Jam awal</span><input id="jam" type="time"></label>
@@ -1040,8 +1040,10 @@
       // gps tanpa GPS, manual tanpa koordinat valid, dan scatter: sebar dari titik bersama
       return scatterFrom(shared, opts, fallbackRadius());
     }
+    // Foto ber-EXIF tetap memakai koordinat aslinya sendiri.
+    if (gpsValid(item?.gps?.lat, item?.gps?.lon)) return { lat:item.gps.lat, lon:item.gps.lon };
     if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
-    // Bawaan batch: satu koordinat untuk semua, tiap foto titik acak 0-25 m.
+    // Foto tanpa EXIF: satu koordinat batch, tiap foto titik acak 0-25 m.
     if (!opts.avoid) return { lat:shared.lat, lon:shared.lon };
     const radius = 25;
     if (!radius) return { lat:shared.lat, lon:shared.lon };
@@ -1076,6 +1078,7 @@
       const jittered = shared && point && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
       return jittered ? `titik bersama + sebaran ±${fallbackRadius()}m (foto ini)` : "titik bersama + sebaran (foto ini)";
     }
+    if (gpsValid(item?.gps?.lat, item?.gps?.lon)) return "GPS foto";
     const jittered = shared && point && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
     return jittered ? "koordinat batch + sebaran 0-25m" : "koordinat batch";
   }
@@ -2574,7 +2577,7 @@
         if (per.mode === "first") return !gpsValid(photoBatch[0]?.gps?.lat, photoBatch[0]?.gps?.lon);
         return true;
       }
-      return true;
+      return !gpsValid(item.gps?.lat, item.gps?.lon);
     });
     if(needsSharedPoint && !sharedPoint){
       $("err").textContent="Set one location for this batch first.";
@@ -2593,7 +2596,7 @@
     photoBatch.forEach(item => {
       const per = item.per;
       if (per?.mode === "manual" && gpsValid(per.lat, per.lon)) usedPoints.push({ lat:per.lat, lon:per.lon });
-      else if (per?.mode === "gps" && gpsValid(item.gps?.lat, item.gps?.lon))
+      else if (gpsValid(item.gps?.lat, item.gps?.lon))
         usedPoints.push({ lat:item.gps.lat, lon:item.gps.lon });
     });
     await ensureAddressFor(sharedPoint, sharedPoint);
@@ -2610,6 +2613,7 @@
           loaded = await decodeForBatch(item.file || item);
           photo=loaded.image; photoURL=loaded.url;
           if (item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
+          else if (item.date){ setWhen(item.date); }
           else if (stampTimeAuto){
             if (prevAutoTime === null){
               const [Y,M,D]=(manual.date||"2026-01-01").split("-").map(Number);
@@ -2628,7 +2632,10 @@
           if (!point) throw new Error("No location available for " + batchName(item, i));
 
           lat = point.lat; lon = point.lon;
-          alamat = batchAlamat; judul = batchJudul;
+          if (gpsValid(item.gps?.lat, item.gps?.lon) && (!item.per || item.per.mode === "batch")){
+            await ensureAddressFor(point, null);
+            lat = point.lat; lon = point.lon;
+          } else { alamat = batchAlamat; judul = batchJudul; }
           const outDate = parseWhen()?.dt || (item.date ? new Date(item.date) : null);
           const outSize = Number($("skala").value);
           lastB64=null;
