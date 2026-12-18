@@ -397,6 +397,20 @@ simulating mixed batches: before, one no-GPS photo duplicated the first photo
 exactly and radius 0 duplicated all; after, 4000 simulated batches across
 radius 0/10/25/50 produced no duplicate points.
 
+**18-12-2026, per-photo batch settings (1.13.5).** Tapping a batch thumbnail
+now selects that photo (it no longer opens the source viewer) and shows a
+"Foto terpilih" panel under the preview. Each photo can override the batch:
+point source (follow batch, photo GPS, shared point with scatter, shared
+point exactly, or a manual latitude/longitude, including "Pakai titik peta"
+to copy the current map point), stamp date and time, and stamp size. A
+"Kembali ke batch" button clears the override. Overrides apply only to the
+selected photo; batch rendering, the point-source label ("titik manual foto
+ini", "titik bersama persis (foto ini)", and friends), the shared-point
+requirement, and duplicate avoidance all honour them. Verified by extracting
+the point logic and simulating a mixed batch: manual, exact-shared, scatter,
+fallback, and GPS photos each landed on their chosen point with honest labels
+and no other photo changed.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
