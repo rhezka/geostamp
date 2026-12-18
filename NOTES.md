@@ -446,3 +446,17 @@ The site rebuilds from `main` within a minute.
 
 .venv/bin/python -c "import piexif;print(piexif.load('/tmp/uji.jpg')['GPS'])"
 ```
+
+**18-12-2026, simplified batch defaults (1.13.7).** Create now shows four
+batch settings only: date, time, coordinate, address. One batch date for
+every photo, filled from the first photo and editable once. One batch
+coordinate, filled from the first photo, editable or set on the map; every
+photo gets a random point inside a 0-25 m radius with a visible minimum
+distance, never exactly equal to another photo. The address follows the
+batch coordinate and is the same for every photo, refreshed from that
+coordinate, so small per-photo scatter cannot change it. Stamp time
+defaults to Auto, shifting randomly 3 to 7 minutes per photo in batch
+order from the start time, with Manual available. The confusing source
+buttons (batch/GPS/scatter/shared/manual/first photo) no longer sit in the
+main flow; per-photo settings remain collapsed as an escape hatch and
+photos without EXIF stay marked. Stamp font size rules are unchanged.
