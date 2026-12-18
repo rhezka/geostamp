@@ -489,3 +489,19 @@ per step) and result order follow the new order, anchored on the main
 photo's date and start time. Manual per-photo settings are still honoured
 and marked "manual". No long explanatory text; stamp font size rules are
 unchanged.
+
+**18-12-2026, easy reorder (1.13.10).** The owner reported dragging was
+very hard. Cause in 1.13.9: 68px thumbnails with touch-action none, so the
+strip could not scroll from a thumbnail, a 14px threshold with only the
+dragged thumbnail moving and no sibling shift or edge auto-scroll, small
+star/remove targets, and a click firing after drag. Now thumbnails are
+84px, each has a large drag handle that lifts immediately, long-pressing a
+thumbnail also lifts it with a scale and shadow, siblings shift to show the
+drop place, the strip auto-scrolls at the edges, and the click after a drag
+is suppressed. Big "◀ Geser" and "Geser ▶" buttons under the strip move the
+selected photo one step per tap, no drag needed. Order numbers stay
+visible and the auto time sequence (random 3-7 minutes) follows the new
+order. Tested in headless Chromium at 390px: handle drag moved a photo two
+places with siblings shifting, move buttons moved it left and right, and
+document width stayed 390. No long explanatory text; stamp font size rules
+are unchanged.
