@@ -706,7 +706,7 @@
         removeBatchItem(i);
       });
       const cap = document.createElement("figcaption");
-      cap.textContent = batchName(item, i);
+      cap.textContent = batchName(item, i) + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" : " · tanpa EXIF");
       cap.title = cap.textContent;
       fig.append(main, del, cap);
       strip.appendChild(fig);
@@ -745,7 +745,8 @@
     $("perTime").value = per.time || "";
     $("perSize").value = String(per.size || Number($("skala").value) || 100);
     $("perSizeVal").textContent = per.size ? per.size + "%" : "ikut batch";
-    $("perSummary").textContent = perSummaryText(item);
+    $("perSummary").textContent = (gpsValid(item.gps?.lat, item.gps?.lon) ? "" :
+      "Foto ini tanpa EXIF. Isi sendiri koordinat serta tanggal dan jam stempelnya di bawah. ") + perSummaryText(item);
   }
   function refreshSelectedPoint(){
     const item = photoBatch[selectedBatchIndex];
