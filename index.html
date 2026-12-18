@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.8">
+<meta name="app-version" content="1.13.9">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -107,6 +107,22 @@
   #perphoto .per-actions { display:flex; gap:10px; margin-top:10px; }
   #perphoto .per-actions button { min-height:44px; font-size:14px; }
   .thumb.selected .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:11px; }
+  .thumb.is-main .thumb-main { outline:3px solid #f59e0b; outline-offset:2px; }
+  .thumb-num { position:absolute; left:4px; top:4px; z-index:3; min-width:22px; height:22px; padding:0 5px;
+    border-radius:11px; background:rgba(5,8,12,.82); color:#fff; font-size:12px; font-weight:700;
+    display:flex; align-items:center; justify-content:center; pointer-events:none; }
+  .thumb-star { position:absolute; left:4px; bottom:22px; z-index:3; width:28px; height:28px; min-height:28px;
+    padding:0; margin:0; border-radius:50%; background:rgba(5,8,12,.82); color:#fbbf24;
+    border:1px solid rgba(251,191,36,.7); font-size:16px; line-height:1; }
+  .thumb.is-main .thumb-star { background:#f59e0b; color:#111; }
+  .thumb-mainbadge { position:absolute; right:4px; bottom:22px; z-index:3; padding:2px 6px; border-radius:8px;
+    background:#f59e0b; color:#111; font-size:10px; font-weight:800; pointer-events:none; }
+  .thumb.dragging { opacity:.55; }
+  .thumb { touch-action:none; }
+  #mainbar { display:none; align-items:center; gap:10px; margin-top:10px; padding:10px 12px;
+    border:1px solid #f59e0b; border-radius:12px; font-size:14px; }
+  #mainbar b { color:#fbbf24; }
+  #mainbar button { margin-left:auto; min-height:40px; }
   #thumbstrip { display:none; gap:10px; overflow-x:auto; padding:12px 1px 4px; scrollbar-width:none; }
   #thumbstrip::-webkit-scrollbar { display:none; }
   .thumb { position:relative; flex:0 0 68px; width:68px; margin:0; scroll-snap-align:start; }
@@ -278,7 +294,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.8</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.9</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -312,6 +328,7 @@
     <input id="file" type="file" accept="image/*,.heic,.heif" multiple>
     <input id="cam" type="file" accept="image/*" capture="environment">
     <div class="hint" id="loading" style="display:none;text-align:center">Loading photo…</div>
+    <div id="mainbar"><span>★ <b>Utama:</b> <span id="mainName"></span></span><button type="button" id="btnSetMain" class="ghost">Jadikan utama</button></div>
     <div id="thumbstrip" aria-label="Selected photos"></div>
     <img id="preview" alt="Selected photo preview">
     <div id="batchsimple" aria-label="Pengaturan batch">
@@ -695,6 +712,52 @@
   }
 
   function mainItem(){ return photoBatch[mainBatchIndex] || photoBatch[0] || null; }
+  function setMainPhoto(i){
+    if (!photoBatch[i]) return;
+    mainBatchIndex = i; selectedBatchIndex = i;
+    applyMainAnchor(); selectBatchItem(i);
+  }
+  function moveBatchItem(from, to){
+    if (from === to || from < 0 || to < 0 || from >= photoBatch.length || to >= photoBatch.length) return;
+    const mainItemRef = photoBatch[mainBatchIndex];
+    const selItemRef = photoBatch[selectedBatchIndex];
+    const [it] = photoBatch.splice(from, 1);
+    photoBatch.splice(to, 0, it);
+    mainBatchIndex = photoBatch.indexOf(mainItemRef);
+    selectedBatchIndex = photoBatch.indexOf(selItemRef);
+    batchOutputs = [];
+    renderThumbStrip(photoBatch); syncBatchPanel(); updatePerPanel();
+  }
+  function attachThumbDrag(fig, i){
+    let startX = 0, dragging = false, pid = null;
+    fig.addEventListener("pointerdown", e => {
+      if (e.target.closest(".thumb-remove,.thumb-star")) return;
+      startX = e.clientX; pid = e.pointerId; dragging = false;
+    });
+    fig.addEventListener("pointermove", e => {
+      if (pid !== e.pointerId) return;
+      const dx = e.clientX - startX;
+      if (!dragging && Math.abs(dx) > 14){ dragging = true; fig.classList.add("dragging"); fig.setPointerCapture(pid); }
+      if (dragging){
+        fig.style.transform = `translateX(${dx}px)`; fig.style.zIndex = 5;
+        const step = 78, shift = Math.round(dx / step);
+        const target = Math.max(0, Math.min(photoBatch.length - 1, i + shift));
+        fig.dataset.target = target;
+      }
+    });
+    const end = e => {
+      if (pid !== e.pointerId) return;
+      const was = dragging; dragging = false; pid = null;
+      fig.classList.remove("dragging"); fig.style.transform = ""; fig.style.zIndex = "";
+      if (was){
+        const target = Number(fig.dataset.target ?? i);
+        if (target !== i){ moveBatchItem(i, target); selectBatchItem(selectedBatchIndex); }
+        else renderThumbStrip(photoBatch);
+      }
+    };
+    fig.addEventListener("pointerup", end);
+    fig.addEventListener("pointercancel", end);
+  }
   function applyMainAnchor(){
     const m = mainItem(); if (!m) return;
     if (m.date) setWhen(m.date);
@@ -719,6 +782,7 @@
     document.querySelectorAll("#thumbstrip .thumb").forEach((el, i) => {
       el.classList.toggle("selected", i === selectedBatchIndex);
     });
+    syncBatchPanel();
   }
 
   function renderThumbStrip(items){
@@ -730,7 +794,8 @@
       if (!src) return;
       if (item.file instanceof Blob) thumbURLs.push(src);
       const fig = document.createElement("div");
-      fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "");
+      fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "") + (i === mainBatchIndex ? " is-main" : "");
+      fig.dataset.index = i;
       const main = document.createElement("button");
       main.type = "button";
       main.className = "thumb-main";
@@ -750,10 +815,16 @@
         e.stopPropagation();
         removeBatchItem(i);
       });
+      const num = document.createElement("span"); num.className = "thumb-num"; num.textContent = i + 1;
+      const star = document.createElement("button"); star.type = "button"; star.className = "thumb-star";
+      star.textContent = "★"; star.setAttribute("aria-label", "Jadikan foto utama");
+      star.addEventListener("click", e => { e.stopPropagation(); setMainPhoto(i); });
       const cap = document.createElement("figcaption");
-      cap.textContent = (i === mainBatchIndex ? "★ Utama · " : "") + batchName(item, i) + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" : " · tanpa EXIF");
-      cap.title = cap.textContent;
-      fig.append(main, del, cap);
+      cap.textContent = (i === mainBatchIndex ? "★ Utama" : (gpsValid(item.gps?.lat, item.gps?.lon) ? "EXIF" : "tanpa EXIF")) + (item.per?.date ? " · manual" : "");
+      cap.title = batchName(item, i);
+      fig.append(main, del, num, star, cap);
+      if (i === mainBatchIndex){ const b=document.createElement("span"); b.className="thumb-mainbadge"; b.textContent="UTAMA"; fig.appendChild(b); }
+      attachThumbDrag(fig, i);
       strip.appendChild(fig);
     });
     if (strip.children.length) strip.style.display = "flex";
@@ -778,6 +849,11 @@
   function syncBatchPanel(){
     const panel = $("batchsimple"); if (!panel) return;
     panel.style.display = photoBatch.length > 1 ? "block" : "none";
+    const mbar = $("mainbar");
+    if (mbar){ mbar.style.display = photoBatch.length > 1 ? "flex" : "none";
+      $("mainName").textContent = `foto ${mainBatchIndex + 1}`;
+      const b = $("btnSetMain"); const isMain = selectedBatchIndex === mainBatchIndex;
+      b.textContent = isMain ? "★ Utama" : `Jadikan foto ${selectedBatchIndex + 1} utama`; b.disabled = isMain; }
     const w = $("perwrap"); if (w) w.style.display = photoBatch.length > 1 ? "block" : "none";
     if (document.activeElement !== $("batchLat")) $("batchLat").value = Number.isFinite(lat) ? Number(lat).toFixed(6) : "";
     if (document.activeElement !== $("batchLon")) $("batchLon").value = Number.isFinite(lon) ? Number(lon).toFixed(6) : "";
@@ -1755,6 +1831,7 @@
     perOf(item).size = Number(e.target.value) || null;
     updatePerPanel();
   });
+  $("btnSetMain").addEventListener("click", () => setMainPhoto(selectedBatchIndex));
   $("perMain").addEventListener("click", () => {
     if (!photoBatch[selectedBatchIndex]) return;
     mainBatchIndex = selectedBatchIndex;
@@ -2615,7 +2692,17 @@
     const outputs=[];
     const failures=[];
     let fallbackUsed = 0;
-    let prevAutoTime = null;
+    // rentetan jam auto mengikuti urutan batch dari patokan (tanggal+jam panel)
+    const autoTimes = new Map();
+    if (stampTimeAuto){
+      const [Y,M,D]=(manual.date||"2026-01-01").split("-").map(Number);
+      const [h,m]=(manual.time||"00:00").split(":").map(Number);
+      let t = new Date(Date.UTC(Y,M-1,D,h-7,m));
+      photoBatch.forEach((it, idx) => {
+        if (idx > 0) t = new Date(t.getTime() + (3 + Math.floor(Math.random()*5)) * 60000);
+        if (!it.date && !it.per?.date) autoTimes.set(idx, new Date(t));
+      });
+    }
     const usedPoints = [];
     photoBatch.forEach(item => {
       const per = item.per;
@@ -2638,16 +2725,7 @@
           photo=loaded.image; photoURL=loaded.url;
           if (item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
           else if (item.date){ setWhen(item.date); }
-          else if (stampTimeAuto){
-            if (prevAutoTime === null){
-              const [Y,M,D]=(manual.date||"2026-01-01").split("-").map(Number);
-              const [h,m]=(manual.time||"00:00").split(":").map(Number);
-              prevAutoTime = new Date(Date.UTC(Y,M-1,D,h-7,m));
-            } else {
-              prevAutoTime = new Date(prevAutoTime.getTime() + (3 + Math.floor(Math.random()*5)) * 60000);
-            }
-            setWhen(prevAutoTime);
-          }
+          else if (stampTimeAuto && autoTimes.has(i)){ setWhen(autoTimes.get(i)); }
           else {$("tgl").value=manual.date;$("jam").value=manual.time;}
           if (item.per?.size) setStampSize(item.per.size);
           else if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));

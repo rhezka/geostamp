@@ -474,3 +474,18 @@ selected-photo panel ("Jadikan foto utama"); its thumbnail is marked
 instead of always the first in order. Removing the main photo moves the
 anchor to the next photo with data. EXIF photos still keep their own
 metadata unless changed, and stamp font size rules are unchanged.
+
+**18-12-2026, clear main photo, drag order (1.13.9).** The owner reported
+the main-photo choice was unclear and other photos did not follow its date
+and time spacing. Cause in 1.13.8: the "Jadikan foto utama" button sat
+inside the collapsed selected-photo panel, the main mark was small caption
+text truncated with the file name, and auto time only advanced between
+photos without a date, so the sequence did not follow batch order. Now the
+main photo has a large amber outline, "UTAMA" badge, and star button on
+its thumbnail, plus a visible "Utama: foto N" bar with a set-main button
+above the strip. Thumbnails show order numbers and can be dragged (touch
+or mouse) to reorder the batch; the auto time sequence (random 3-7 minutes
+per step) and result order follow the new order, anchored on the main
+photo's date and start time. Manual per-photo settings are still honoured
+and marked "manual". No long explanatory text; stamp font size rules are
+unchanged.
