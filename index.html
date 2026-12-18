@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.7">
+<meta name="app-version" content="1.13.8">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -278,7 +278,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.7</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.8</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -316,7 +316,6 @@
     <img id="preview" alt="Selected photo preview">
     <div id="batchsimple" aria-label="Pengaturan batch">
       <h3>Pengaturan batch</h3>
-      <div class="hint">Foto ber-EXIF tetap memakai tanggal, jam, dan koordinat aslinya. Pengaturan ini untuk foto tanpa EXIF: satu tanggal, satu koordinat dengan titik acak 0-25 meter per foto, alamat sama mengikuti koordinat, jam berjarak acak 3-7 menit.</div>
       <div class="per-grid">
         <label class="field"><span>1. Tanggal</span><input id="tgl" type="date"></label>
         <label class="field"><span>2. Jam awal</span><input id="jam" type="time"></label>
@@ -331,27 +330,27 @@
         <label class="field"><span>Longitude</span><input id="batchLon" type="number" step="any" inputmode="decimal" placeholder="Isi longitude"></label>
       </div>
       <div class="per-actions">
-        <button type="button" id="batchFirst" class="ghost">Koordinat foto pertama</button>
+        <button type="button" id="batchFirst" class="ghost">Koordinat foto utama</button>
         <button type="button" id="batchMap" class="ghost">Atur di peta</button>
       </div>
       <div class="seg-field" style="margin-top:10px"><span>4. Alamat</span>
-        <div class="addr" id="addrBatch">Alamat mengikuti koordinat batch.</div></div>
+        <div class="addr" id="addrBatch">—</div></div>
       <div class="per-actions">
-        <button type="button" id="batchAddr" class="ghost">Perbarui alamat dari koordinat</button>
+        <button type="button" id="batchAddr" class="ghost">Perbarui alamat</button>
       </div>
     </div>
-    <details class="perwrap" id="perwrap"><summary>Pengaturan foto terpilih (bila perlu)</summary>
+    <details class="perwrap" id="perwrap"><summary>Foto terpilih</summary>
     <div id="perphoto" aria-label="Pengaturan foto terpilih">
       <h3>Foto terpilih: <span id="perName"></span></h3>
       <div class="hint" id="perSummary"></div>
-      <div class="seg-field" style="margin-top:10px"><span>Sumber titik foto ini</span>
+      <div class="seg-field" style="margin-top:10px"><span>Titik</span>
         <div class="segmented" id="segPerMode" role="group" aria-label="Sumber titik foto terpilih">
           <button type="button" data-value="batch" class="active">Ikut batch</button>
           <button type="button" data-value="gps">GPS foto</button>
           <button type="button" data-value="scatter">Bersama + sebar</button>
           <button type="button" data-value="shared">Bersama persis</button>
           <button type="button" data-value="manual">Manual</button>
-          <button type="button" data-value="first" id="perFirstBtn">Ikuti koordinat foto pertama</button>
+          <button type="button" data-value="first" id="perFirstBtn">Ikuti foto utama</button>
         </div></div>
       <div class="per-grid">
         <label class="field"><span>Latitude manual</span><input id="perLat" type="number" step="any" inputmode="decimal" placeholder="Isi latitude"></label>
@@ -359,13 +358,13 @@
         <label class="field"><span>Tanggal foto ini</span><input id="perDate" type="date"></label>
         <label class="field"><span>Jam foto ini</span><input id="perTime" type="time"></label>
       </div>
-      <div class="seg-field" style="margin-top:10px"><span>Ukuran stempel foto ini · <b id="perSizeVal">ikut batch</b></span>
+      <div class="seg-field" style="margin-top:10px"><span>Ukuran · <b id="perSizeVal">ikut batch</b></span>
         <label class="size-field" aria-label="Ukuran stempel foto terpilih"><input id="perSize" type="range" min="50" max="150" step="5" value="100"></label></div>
       <div class="per-actions">
+        <button type="button" id="perMain" class="ghost">Jadikan foto utama</button>
         <button type="button" id="perUseMap" class="ghost">Pakai titik peta</button>
         <button type="button" id="perReset" class="ghost">Kembali ke batch</button>
       </div>
-      <div class="hint" style="margin-top:8px">Ketuk thumbnail untuk memilih foto. Perubahan di sini hanya untuk foto terpilih; kosongkan tanggal/jam bila ingin ikut pengaturan batch.</div>
     </div></details>
   </section>
 
@@ -645,6 +644,7 @@
   let viewerIndex = null;
   let viewerIsSource = false;
   let selectedBatchIndex = 0;
+  let mainBatchIndex = 0;
   let currentPhotoName = "Photo";
   let thumbURLs = [];
   let inBatch = false;
@@ -694,6 +694,17 @@
     return item?.file?.name || item?.name || `Photo ${i + 1}`;
   }
 
+  function mainItem(){ return photoBatch[mainBatchIndex] || photoBatch[0] || null; }
+  function applyMainAnchor(){
+    const m = mainItem(); if (!m) return;
+    if (m.date) setWhen(m.date);
+    if (gpsValid(m.gps?.lat, m.gps?.lon)){
+      setPoint(m.gps.lat, m.gps.lon);
+      if (typeof map !== "undefined") map.setView([m.gps.lat, m.gps.lon], 17);
+    }
+    renderThumbStrip(photoBatch);
+    syncBatchPanel(); updatePerPanel();
+  }
   function clearThumbStrip(){
     const strip = $("thumbstrip");
     if (strip){
@@ -740,7 +751,7 @@
         removeBatchItem(i);
       });
       const cap = document.createElement("figcaption");
-      cap.textContent = batchName(item, i) + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" : " · tanpa EXIF");
+      cap.textContent = (i === mainBatchIndex ? "★ Utama · " : "") + batchName(item, i) + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" : " · tanpa EXIF");
       cap.title = cap.textContent;
       fig.append(main, del, cap);
       strip.appendChild(fig);
@@ -770,7 +781,7 @@
     const w = $("perwrap"); if (w) w.style.display = photoBatch.length > 1 ? "block" : "none";
     if (document.activeElement !== $("batchLat")) $("batchLat").value = Number.isFinite(lat) ? Number(lat).toFixed(6) : "";
     if (document.activeElement !== $("batchLon")) $("batchLon").value = Number.isFinite(lon) ? Number(lon).toFixed(6) : "";
-    $("addrBatch").textContent = alamat || "Alamat mengikuti koordinat batch.";
+    $("addrBatch").textContent = alamat || "—";
     syncSegmented("segTimeMode", stampTimeAuto ? "auto" : "manual");
   }
   function updatePerPanel(){
@@ -797,10 +808,12 @@
     $("perSize").value = String(per.size || Number($("skala").value) || 100);
     $("perSizeVal").textContent = per.size ? per.size + "%" : "ikut batch";
     const firstBtn = $("perFirstBtn");
-    const firstOk = gpsValid(photoBatch[0]?.gps?.lat, photoBatch[0]?.gps?.lon);
-    if (firstBtn){ firstBtn.disabled = !firstOk; firstBtn.title = firstOk ? "" : "Foto pertama juga tanpa koordinat"; }
-    $("perSummary").textContent = (!firstOk ? "Foto pertama juga tanpa koordinat, pilihan Ikuti koordinat foto pertama tidak tersedia. " : "") + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" :
-      "Foto ini tanpa EXIF. Isi sendiri koordinat serta tanggal dan jam stempelnya di bawah. ") + perSummaryText(item);
+    const firstOk = gpsValid(mainItem()?.gps?.lat, mainItem()?.gps?.lon);
+    if (firstBtn){ firstBtn.disabled = !firstOk; firstBtn.title = firstOk ? "" : "Foto utama tanpa koordinat"; }
+    $("perSummary").textContent = perSummaryText(item);
+    const mb = $("perMain");
+    if (mb){ const isMain = selectedBatchIndex === mainBatchIndex;
+      mb.textContent = isMain ? "★ Foto utama" : "Jadikan foto utama"; mb.disabled = isMain; }
   }
   function refreshSelectedPoint(){
     const item = photoBatch[selectedBatchIndex];
@@ -847,6 +860,10 @@
   function removeBatchItem(index){
     if (index < 0 || index >= photoBatch.length) return;
     photoBatch.splice(index, 1);
+    if (index < mainBatchIndex) mainBatchIndex--;
+    else if (index === mainBatchIndex)
+      mainBatchIndex = Math.max(0, photoBatch.findIndex(x => gpsValid(x.gps?.lat, x.gps?.lon) || x.date));
+    if (mainBatchIndex < 0) mainBatchIndex = 0;
     batchOutputs = [];
     editingIndex = null;
     savedBatchItems = null;
@@ -863,7 +880,7 @@
       return;
     }
     selectedBatchIndex = Math.max(0, Math.min(index, photoBatch.length - 1));
-    renderThumbStrip(photoBatch);
+    applyMainAnchor();
     updatePerPanel();
     $("photocount").textContent = batchCountText();
     $("photocount").style.display = "block";
@@ -1031,9 +1048,9 @@
       if (per.mode === "manual" && gpsValid(per.lat, per.lon)) return { lat:per.lat, lon:per.lon };
       if (per.mode === "gps" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return { lat:item.gps.lat, lon:item.gps.lon };
       if (per.mode === "first"){
-        const fg = photoBatch[0]?.gps;
+        const fg = mainItem()?.gps;
         if (!gpsValid(fg?.lat, fg?.lon)) return null;
-        return scatterFrom({ lat:fg.lat, lon:fg.lon }, opts, 25); // sebaran acak radius 0-25 m dari foto pertama
+        return scatterFrom({ lat:fg.lat, lon:fg.lon }, opts, 25); // sebaran acak radius 0-25 m dari foto utama
       }
       if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
       if (per.mode === "shared") return { lat:shared.lat, lon:shared.lon };
@@ -1070,10 +1087,10 @@
       if (per.mode === "gps" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return "GPS foto";
       if (per.mode === "shared") return "titik bersama persis (foto ini)";
       if (per.mode === "first"){
-        const fg = photoBatch[0]?.gps;
-        if (!gpsValid(fg?.lat, fg?.lon)) return "foto pertama tanpa koordinat";
+        const fg = mainItem()?.gps;
+        if (!gpsValid(fg?.lat, fg?.lon)) return "foto utama tanpa koordinat";
         const jit = point && (Math.abs(point.lat-fg.lat) > 1e-9 || Math.abs(point.lon-fg.lon) > 1e-9);
-        return jit ? "koordinat foto pertama + sebaran 0-25m" : "koordinat foto pertama";
+        return jit ? "foto utama + sebaran 0-25m" : "foto utama";
       }
       const jittered = shared && point && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
       return jittered ? `titik bersama + sebaran ±${fallbackRadius()}m (foto ini)` : "titik bersama + sebaran (foto ini)";
@@ -1707,9 +1724,9 @@
     if (gpsValid(la, lo)) setPoint(la, lo);
   }));
   $("batchFirst").addEventListener("click", () => {
-    const fg = photoBatch[0]?.gps || photoBatch.find(x => x.gps)?.gps;
+    const fg = mainItem()?.gps;
     if (fg){ setPoint(fg.lat, fg.lon); map.setView([fg.lat, fg.lon], 17); }
-    else $("err").textContent = "Foto pertama tanpa koordinat, isi koordinat batch atau atur di peta.";
+    else $("err").textContent = "Foto utama tanpa koordinat.";
   });
   $("batchMap").addEventListener("click", () => switchTab("location"));
   $("batchAddr").addEventListener("click", () => {
@@ -1737,6 +1754,11 @@
     const item = photoBatch[selectedBatchIndex]; if (!item) return;
     perOf(item).size = Number(e.target.value) || null;
     updatePerPanel();
+  });
+  $("perMain").addEventListener("click", () => {
+    if (!photoBatch[selectedBatchIndex]) return;
+    mainBatchIndex = selectedBatchIndex;
+    applyMainAnchor();
   });
   $("perUseMap").addEventListener("click", () => {
     const item = photoBatch[selectedBatchIndex]; if (!item || !Number.isFinite(lat)) return;
@@ -2153,6 +2175,7 @@
   async function loadPhotoBatch(files){
     const myBatch = ++photoSeq;
     selectedBatchIndex = 0;
+    mainBatchIndex = 0;
     photoBatch = [];
     $("batch-results").replaceChildren();
     $("batch-results").style.display = "none";
@@ -2223,6 +2246,7 @@
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
       selectedBatchIndex = 0;
+      mainBatchIndex = 0;
       photoBatch = items.map((it, i) => ({
         url: it.url,
         name: it.name || `photo-${i+1}.jpg`,
@@ -2574,7 +2598,7 @@
       if (per && per.mode && per.mode !== "batch"){
         if (per.mode === "manual") return !gpsValid(per.lat, per.lon);
         if (per.mode === "gps") return !gpsValid(item.gps?.lat, item.gps?.lon);
-        if (per.mode === "first") return !gpsValid(photoBatch[0]?.gps?.lat, photoBatch[0]?.gps?.lon);
+        if (per.mode === "first") return !gpsValid(mainItem()?.gps?.lat, mainItem()?.gps?.lon);
         return true;
       }
       return !gpsValid(item.gps?.lat, item.gps?.lon);

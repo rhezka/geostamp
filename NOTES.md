@@ -464,3 +464,13 @@ Clarified the same day: those batch defaults are mainly for photos without
 EXIF. A photo with EXIF keeps its own date, time, coordinate, and address
 unless changed; only missing data is filled from the batch settings, which
 are seeded from the first photo with data or set by the owner.
+
+**18-12-2026, main photo anchor, cleaner UI (1.13.8).** Long explanatory
+text was removed from the Create batch and selected-photo panels; short
+labels only. Any photo in the batch can be made the main photo from the
+selected-photo panel ("Jadikan foto utama"); its thumbnail is marked
+"★ Utama". Batch defaults for photos without EXIF (date, coordinate with
+0-25 m scatter, address, auto start time) now follow the main photo
+instead of always the first in order. Removing the main photo moves the
+anchor to the next photo with data. EXIF photos still keep their own
+metadata unless changed, and stamp font size rules are unchanged.
