@@ -77,7 +77,7 @@ struct ContentView: UIViewRepresentable {
             let server = LocalServer(root: dir)
             self.server = server
             server.start(port: port)
-            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.14") {
+            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.15") {
                 web.load(URLRequest(url: url))
             }
         }
@@ -389,8 +389,10 @@ struct ContentView: UIViewRepresentable {
                     // awal panel saja, tidak boleh mengalahkan tanggal dan
                     // jam yang diatur pengguna. millis hanya diisi bila foto
                     // memang punya GPS atau tanggal EXIF asli.
-                    let adaGps = lat != nil && lon != nil
-                    let millis: Double? = adaGps ? (meta.2 ?? picked.3) : picked.3
+                    // creationDate galeri (meta.2) TIDAK PERNAH jadi millis:
+                    // untuk foto WhatsApp itu tanggal simpan, bukan tanggal
+                    // foto. millis hanya tanggal EXIF asli dari berkas.
+                    let millis: Double? = picked.3
                     payloads[idx] = ["name": url.lastPathComponent,
                                      "source": "library",
                                      "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",

@@ -27,7 +27,7 @@ targets:
         INFOPLIST_FILE: Sources/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: id.rhezka.geostamp
         PRODUCT_NAME: GeoStamp
-        MARKETING_VERSION: "1.13.12"
+        MARKETING_VERSION: "1.13.15"
         CURRENT_PROJECT_VERSION: "70"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"

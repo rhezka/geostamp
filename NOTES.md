@@ -621,3 +621,32 @@ set to 17 Dec 10.00 with no input/change events, stamped
 2026:12:17 10:00, 10:03, 10:08; EXIF-complete photos kept
 2026:12:15 10:30 and 10:40 despite the panel; camera mode hid all
 batch controls. Stamp font size rules unchanged.
+
+**18-12-2026, one date/time location, per-photo edit only in Results
+(1.13.15).** The owner reported date and time still did not change
+after being set. Proven root cause: date/time settings existed in two
+places in Create, the batch panel and the per-photo panel, and batch
+render prioritised the per-photo date, then the photo's own date, and
+only then the batch panel, so the panel the owner set could lose to
+the other panel. Swift could also still send the gallery save date
+(PHAsset.creationDate) as `millis` for GPS photos. Now Create has
+exactly one date/time location (Date, Start time, Latitude/Longitude,
+Address); the per-photo panel is removed from Create and per-photo
+editing lives only in Results behind an English "Edit this photo"
+button on each result card, after the result is visible. All UI
+labels are English again. Render reads the panel at the moment the
+create button is pressed and a user-changed panel always wins over
+any photo date; the panel shows the stamp date/start that will be
+used. Swift never sends creationDate as `millis`; `millis` is only a
+real EXIF date from the file, `savedMillis` is only the panel's
+initial fill. Panel wall time is WIB and stored as its UTC instant,
+so EXIF and preview agree whatever the device time zone. Verified
+end-to-end in headless Chromium at 390px with the iOS payload shape:
+three WhatsApp photos without GPS saved 18 Dec 08.01-08.03, second
+photo selected and preview window opened, panel then set to 17 Dec
+10.00 with no input/change events; final EXIF dates read back from
+the stamped files were 2026:12:17 10:00, 10:06, 10:13 (gaps 6 and 7
+minutes), no save date/time leaked. Exactly one date and one time
+input exist in Create and no Indonesian UI labels remain. "Edit this
+photo" on result 2, set to 16 Dec 09.30 with no events, changed only
+that result to 2026:12:16 09:30. Stamp font size rules unchanged.
