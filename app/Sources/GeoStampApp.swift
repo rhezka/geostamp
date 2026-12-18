@@ -77,7 +77,7 @@ struct ContentView: UIViewRepresentable {
             let server = LocalServer(root: dir)
             self.server = server
             server.start(port: port)
-            if let url = URL(string: "http://127.0.0.1:\(port)/index.html") {
+            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.14") {
                 web.load(URLRequest(url: url))
             }
         }
@@ -382,13 +382,22 @@ struct ContentView: UIViewRepresentable {
                     // PHAsset sumber utama, GPS dari berkas jadi cadangan.
                     let lat = meta.0 ?? picked.1
                     let lon = meta.1 ?? picked.2
-                    let millis = meta.2 ?? picked.3
+                    // Tanggal simpan galeri (creationDate) BUKAN tanggal foto
+                    // untuk foto tanpa GPS dan tanpa EXIF, misalnya kiriman
+                    // WhatsApp: itu hanya tanggal foto disimpan ke galeri.
+                    // Ia dikirim terpisah sebagai savedMillis untuk isian
+                    // awal panel saja, tidak boleh mengalahkan tanggal dan
+                    // jam yang diatur pengguna. millis hanya diisi bila foto
+                    // memang punya GPS atau tanggal EXIF asli.
+                    let adaGps = lat != nil && lon != nil
+                    let millis: Double? = adaGps ? (meta.2 ?? picked.3) : picked.3
                     payloads[idx] = ["name": url.lastPathComponent,
                                      "source": "library",
                                      "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
                                      "lat": lat as Any? ?? NSNull(),
                                      "lon": lon as Any? ?? NSNull(),
-                                     "millis": millis as Any? ?? NSNull()]
+                                     "millis": millis as Any? ?? NSNull(),
+                                     "savedMillis": meta.2 as Any? ?? NSNull()]
                 }
             }
             group.notify(queue: .main) {

@@ -596,3 +596,28 @@ wa-3, wa-4, wa-5, wa-1, wa-6, wa-7, wa-8), tap opened the window,
 its move button reordered, close returned to the grid, and the move
 buttons under the grid also reordered. Stamp font size rules
 unchanged.
+
+**18-12-2026, save date must not win, simple camera (1.13.14).**
+The owner reported the stamp still always used the save date and save
+time of WhatsApp photos stored in the gallery, despite 1.13.12 and
+1.13.13. Root cause: Swift sent PHAsset.creationDate as `millis` for
+every library photo, and the page treated it as the photo's own date,
+so panel edits only won when edit detection happened to fire. Now
+Swift sends the gallery save date separately as `savedMillis`, only as
+the panel's initial fill; `millis` is set only when the photo has GPS
+or a real EXIF date. The page likewise gives a photo a `date` only
+when it has GPS; photos without EXIF always follow the panel date and
+start time with the 3-7 minute auto spacing, whatever events the iOS
+picker fires. Inside the native app the page no longer registers the
+service worker and clears old page caches, and Swift loads
+index.html with a version query, so an old cached page cannot be
+served after an update. Camera photos are now simple: no batch
+heading, no auto time spacing choice, no first-photo coordinate
+button, no per-photo panel, no move bar; just photo, date, time,
+coordinates, address, create. Scatter and 3-7 minute spacing remain
+gallery-batch only. Verified headless at 390px with the exact iOS
+payload shape: three WhatsApp photos saved 18 Dec 08.01-08.03, panel
+set to 17 Dec 10.00 with no input/change events, stamped
+2026:12:17 10:00, 10:03, 10:08; EXIF-complete photos kept
+2026:12:15 10:30 and 10:40 despite the panel; camera mode hid all
+batch controls. Stamp font size rules unchanged.

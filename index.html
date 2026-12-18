@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.13">
+<meta name="app-version" content="1.13.14">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -307,7 +307,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.13</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.14</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -693,6 +693,7 @@
   let thumbURLs = [];
   let inBatch = false;
   let stampSizeManual = false;
+  let cameraSingle = false; // foto kamera tunggal: tanpa pengaturan batch galeri
   let saveWaiter = null;
 
   window.geostampSavedOne = (ok) => {
@@ -876,7 +877,7 @@
   }
   function applyMainAnchor(){
     const m = mainItem(); if (!m) return;
-    if (m.date && !detectPanelManual()) setWhen(m.date);
+    if ((m.date || m.anchor) && !detectPanelManual()) setWhen(m.date || m.anchor);
     if (gpsValid(m.gps?.lat, m.gps?.lon)){
       setPoint(m.gps.lat, m.gps.lon);
       if (typeof map !== "undefined") map.setView([m.gps.lat, m.gps.lon], 17);
@@ -962,9 +963,20 @@ fig.append(main, del, num, cap);
   function syncBatchPanel(){
     const panel = $("batchsimple"); if (!panel) return;
     panel.style.display = (photoBatch.length >= 1 || photo) ? "block" : "none";
-    const w = $("perwrap"); if (w) w.style.display = photoBatch.length > 1 ? "block" : "none";
+    // Kamera tunggal sederhana: tanggal, jam, koordinat, alamat saja.
+    // Jarak jam auto, sebaran titik, urutan, dan patokan hanya untuk
+    // foto banyak dari galeri.
+    const segJam = $("segTimeMode")?.closest(".seg-field");
+    if (segJam) segJam.style.display = cameraSingle ? "none" : "";
+    const judulBatch = panel.querySelector("h3");
+    if (judulBatch) judulBatch.style.display = cameraSingle ? "none" : "";
+    const btnPertama = $("batchFirst");
+    if (btnPertama) btnPertama.style.display = cameraSingle ? "none" : "";
+    const labelJam = $("jam")?.closest("label")?.querySelector("span");
+    if (labelJam) labelJam.textContent = cameraSingle ? "2. Jam" : "2. Jam awal";
+    const w = $("perwrap"); if (w) w.style.display = (!cameraSingle && photoBatch.length > 1) ? "block" : "none";
     const mv = $("movebar");
-    if (mv){ mv.style.display = photoBatch.length > 1 ? "flex" : "none";
+    if (mv){ mv.style.display = (!cameraSingle && photoBatch.length > 1) ? "flex" : "none";
       $("movePos").textContent = `Foto ${selectedBatchIndex + 1}/${photoBatch.length}`;
       $("moveLeft").disabled = selectedBatchIndex <= 0;
       $("moveRight").disabled = selectedBatchIndex >= photoBatch.length - 1; }
@@ -1486,6 +1498,7 @@ fig.append(main, del, num, cap);
   // hasil kamera bawaan iOS: berkas disajikan server lokal aplikasi
   window.geostampSetPhotoUrl = (url) => {
     const myPhoto = ++photoSeq;
+    cameraSingle = true; stampTimeAuto = false;
     batchWhenManual = false; editingIndex = null;
     photoBatch = []; batchOutputs = [];
     clearThumbStrip();
@@ -2003,6 +2016,7 @@ fig.append(main, del, num, cap);
 
   function clearAll(){
     photoSeq++;
+    cameraSingle = false;
     photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = []; batchOutputs = [];
     selectedBatchIndex = 0; currentPhotoName = "Photo"; editingIndex = null; savedBatchItems = null;
     clearThumbStrip();
@@ -2374,6 +2388,7 @@ fig.append(main, del, num, cap);
 
   async function loadPhotoBatch(files){
     const myBatch = ++photoSeq;
+    cameraSingle = false; stampTimeAuto = true;
     selectedBatchIndex = 0;
     batchWhenManual = false;
     photoBatch = [];
@@ -2392,7 +2407,10 @@ fig.append(main, del, num, cap);
         try { exif = await exifr.parse(file, { gps:true }); } catch (e) {}
         const gps = gpsValid(exif?.latitude, exif?.longitude)
           ? { lat:exif.latitude, lon:exif.longitude } : null;
-        photoBatch.push({file, name:file.name, date:exifDate(exif), gps});
+        const tglExif = exifDate(exif);
+        // Tanpa GPS, tanggal berkas bukan tanggal foto yang boleh menang
+        // atas panel; ia hanya isian awal.
+        photoBatch.push({file, name:file.name, date: gps ? tglExif : null, anchor: tglExif, gps});
       }
       if (!photoBatch.length) throw new Error("No photos could be read.");
       if (myBatch !== photoSeq) return;
@@ -2422,7 +2440,7 @@ fig.append(main, del, num, cap);
       } else if (missingGps){
         $("err").textContent = `${missingGps} photo(s) have no GPS and will use the shared point`;
       }
-      if (photoBatch[0].date) setWhen(photoBatch[0].date); syncBatchPanel(); updatePerPanel();
+      if (photoBatch[0].date || photoBatch[0].anchor) setWhen(photoBatch[0].date || photoBatch[0].anchor); syncBatchPanel(); updatePerPanel();
       updateActionBar();
     } catch (e){
       photoBatch = [];
@@ -2441,19 +2459,27 @@ fig.append(main, del, num, cap);
 
   window.geostampSetBatch = async (b64json) => {
     const myBatch = ++photoSeq;
+    cameraSingle = false; stampTimeAuto = true;
     try {
       const raw = atob(b64json);
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
       selectedBatchIndex = 0;
       batchWhenManual = false;
-        photoBatch = items.map((it, i) => ({
+        photoBatch = items.map((it, i) => {
+        const gps = gpsValid(it.lat, it.lon) ? {lat:it.lat,lon:it.lon} : null;
+        return {
         url: it.url,
         name: it.name || `photo-${i+1}.jpg`,
-        date: Number.isFinite(it.millis) ? new Date(it.millis) : null,
+        // Tanggal simpan galeri foto WhatsApp tidak boleh jadi tanggal
+        // foto. date hanya untuk foto EXIF lengkap (punya GPS); sisanya
+        // mengikuti tanggal dan jam panel. savedMillis hanya isian awal.
+        date: (gps && Number.isFinite(it.millis)) ? new Date(it.millis) : null,
+        anchor: Number.isFinite(it.savedMillis) ? new Date(it.savedMillis)
+              : (Number.isFinite(it.millis) ? new Date(it.millis) : null),
         source: it.source || "library",
-        gps: gpsValid(it.lat, it.lon) ? {lat:it.lat,lon:it.lon} : null
-      }));
+        gps
+      };});
       if (!photoBatch.length) throw new Error("No readable photos selected.");
       const first = await decodeForBatch(photoBatch[0]);
       if (myBatch !== photoSeq) return;
@@ -2482,9 +2508,9 @@ fig.append(main, del, num, cap);
         $("err").textContent = `${missingGps} photo(s) have no GPS and will use the shared point`;
       }
       updateActionBar();
-      if (photoBatch[0].date) setWhen(photoBatch[0].date); syncBatchPanel(); updatePerPanel();
+      if (photoBatch[0].date || photoBatch[0].anchor) setWhen(photoBatch[0].date || photoBatch[0].anchor); syncBatchPanel(); updatePerPanel();
       if (photoBatch.length === 1) {
-        if (photoBatch[0].date) setWhen(photoBatch[0].date); syncBatchPanel(); updatePerPanel();
+        if (photoBatch[0].date || photoBatch[0].anchor) setWhen(photoBatch[0].date || photoBatch[0].anchor); syncBatchPanel(); updatePerPanel();
         $("go").textContent = "Create Stamp";
       }
     } catch(e){
@@ -2825,7 +2851,7 @@ fig.append(main, del, num, cap);
       let t = new Date(Date.UTC(Y,M-1,D,h-7,m));
       photoBatch.forEach((it, idx) => {
         if (idx > 0) t = new Date(t.getTime() + (3 + Math.floor(Math.random()*5)) * 60000);
-        if (!it.per?.date && (batchWhenManual ? !gpsValid(it.gps?.lat, it.gps?.lon) : !it.date)) autoTimes.set(idx, new Date(t));
+        if (!it.per?.date && !it.date) autoTimes.set(idx, new Date(t));
       });
     }
     const usedPoints = [];
@@ -2849,10 +2875,6 @@ fig.append(main, del, num, cap);
           loaded = await decodeForBatch(item.file || item);
           photo=loaded.image; photoURL=loaded.url;
           if (item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
-          else if (batchWhenManual && !gpsValid(item.gps?.lat, item.gps?.lon)){
-            if (stampTimeAuto && autoTimes.has(i)) setWhen(autoTimes.get(i));
-            else {$("tgl").value=manual.date;$("jam").value=manual.time;}
-          }
           else if (item.date){ setWhen(item.date); }
           else if (stampTimeAuto && autoTimes.has(i)){ setWhen(autoTimes.get(i)); }
           else {$("tgl").value=manual.date;$("jam").value=manual.time;}
@@ -3106,7 +3128,19 @@ fig.append(main, del, num, cap);
 </script>
 <script>
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  const diAplikasi = !!(window.webkit && window.webkit.messageHandlers &&
+    (window.webkit.messageHandlers.takePhoto || window.webkit.messageHandlers.getLocation));
+  if (diAplikasi) {
+    // Di dalam aplikasi halaman selalu dari berkas bawaan versi ini;
+    // cache service worker lama tidak boleh menyajikan halaman versi lalu.
+    navigator.serviceWorker.getRegistrations()
+      .then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+    if ("caches" in window) caches.keys()
+      .then(ks => ks.filter(k => k.indexOf("geostamp-tiles") !== 0)
+        .forEach(k => caches.delete(k))).catch(() => {});
+  } else {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
 }
 </script>
 <img src="https://hits.sh/rhezka.github.io/geostamp.svg" alt="" width="1" height="1"
