@@ -245,34 +245,53 @@ struct ContentView: UIViewRepresentable {
             self.picker = nil
         }
 
-        /// Ambil gambar dari hasil kamera dengan beberapa cadangan, lalu tulis ke berkas unik.
+        /// Ambil gambar dari hasil kamera, perkecil, lalu tulis ke berkas unik.
+        /// Encode foto kamera resolusi penuh di utas utama bisa membuat
+        /// aplikasi terasa macet, jadi pekerjaan beratnya di latar.
         private func finishCapture(_ info: [UIImagePickerController.InfoKey: Any]) {
             guard let web = webView else { return }
-
-            var data: Data? = nil
-            if let image = (info[.originalImage] as? UIImage) ?? (info[.editedImage] as? UIImage) {
-                data = image.jpegData(compressionQuality: 0.92)
-            }
-            if data == nil, let url = info[.imageURL] as? URL {
-                data = try? Data(contentsOf: url)   // byte asli, utuh
-            }
-            guard let jpeg = data else {
-                web.evaluateJavaScript("window.geostampCameraError('nocapture')", completionHandler: nil)
-                return
-            }
-
-            let name = "geostamp-\(UUID().uuidString).jpg"
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
-            guard (try? jpeg.write(to: file)) != nil else {
-                web.evaluateJavaScript("window.geostampCameraError('write')", completionHandler: nil)
-                return
-            }
-            bersihkanFotoLama()
-
-            let url = "http://127.0.0.1:\(activePort)/__photo/\(name)"
-            // beri jeda singkat: pastikan halaman sudah kembali ke depan setelah kamera ditutup
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                web.evaluateJavaScript("window.geostampSetPhotoUrl('\(url)')", completionHandler: nil)
+            let image = (info[.originalImage] as? UIImage) ?? (info[.editedImage] as? UIImage)
+            let imageURL = info[.imageURL] as? URL
+            let port = activePort
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                var data: Data? = nil
+                if let image = image {
+                    let maks: CGFloat = 3000
+                    let sisi = max(image.size.width, image.size.height)
+                    if sisi > maks {
+                        let skala = maks / sisi
+                        let ukuran = CGSize(width: image.size.width * skala,
+                                            height: image.size.height * skala)
+                        let kecil = UIGraphicsImageRenderer(size: ukuran).image { _ in
+                            image.draw(in: CGRect(origin: .zero, size: ukuran))
+                        }
+                        data = kecil.jpegData(compressionQuality: 0.92)
+                    } else {
+                        data = image.jpegData(compressionQuality: 0.92)
+                    }
+                }
+                if data == nil, let url = imageURL {
+                    data = try? Data(contentsOf: url)
+                }
+                guard let jpeg = data else {
+                    DispatchQueue.main.async {
+                        web.evaluateJavaScript("window.geostampCameraError('nocapture')", completionHandler: nil)
+                    }
+                    return
+                }
+                let name = "geostamp-\(UUID().uuidString).jpg"
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                guard (try? jpeg.write(to: file)) != nil else {
+                    DispatchQueue.main.async {
+                        web.evaluateJavaScript("window.geostampCameraError('write')", completionHandler: nil)
+                    }
+                    return
+                }
+                self?.bersihkanFotoLama()
+                let url = "http://127.0.0.1:\(port)/__photo/\(name)"
+                DispatchQueue.main.async {
+                    web.evaluateJavaScript("window.geostampSetPhotoUrl('\(url)')", completionHandler: nil)
+                }
             }
         }
 

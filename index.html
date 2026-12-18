@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.11">
+<meta name="app-version" content="1.13.12">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -115,6 +115,10 @@
   .thumb.lifted .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:13px;
     box-shadow:0 10px 24px rgba(0,0,0,.55); }
   .thumb img { -webkit-user-drag:none; user-select:none; -webkit-user-select:none; }
+  #perwrap { margin-top:10px; }
+  #perwrap > summary { display:inline-block; padding:8px 14px; border:1px solid var(--line);
+    border-radius:999px; font-size:13px; color:var(--dim); cursor:pointer; list-style:none; }
+  #perwrap > summary::-webkit-details-marker { display:none; }
   #movebar { display:none; align-items:stretch; gap:10px; margin-top:8px; }
   #movebar button { flex:1; min-height:54px; font-size:16px; font-weight:700; border-radius:14px; }
   #movebar button:disabled { opacity:.35; }
@@ -122,7 +126,7 @@
     font-size:14px; font-weight:700; color:var(--dim); }
   #thumbstrip { display:none; gap:10px; overflow-x:auto; padding:12px 1px 4px; scrollbar-width:none; }
   #thumbstrip::-webkit-scrollbar { display:none; }
-  .thumb { position:relative; flex:0 0 116px; width:116px; transition:transform .18s ease; margin:0; scroll-snap-align:start; }
+  .thumb { position:relative; flex:0 0 116px; width:116px; transition:transform .18s ease; margin:0; scroll-snap-align:start; touch-action:pan-y; }
   .thumb-main { width:116px; height:116px; min-height:116px; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
   .thumb-main:active { transform:scale(.97); }
   .thumb.selected img { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(59,130,246,.55); }
@@ -291,7 +295,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.11</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.12</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -327,7 +331,6 @@
     <div class="hint" id="loading" style="display:none;text-align:center">Loading photo…</div>
     <div id="thumbstrip" aria-label="Selected photos"></div>
     <div id="movebar"><button type="button" id="moveLeft" class="ghost">◀ Geser</button><span id="movePos"></span><button type="button" id="moveRight" class="ghost">Geser ▶</button></div>
-    <img id="preview" alt="Selected photo preview">
     <div id="batchsimple" aria-label="Pengaturan batch">
       <h3>Pengaturan batch</h3>
       <div class="per-grid">
@@ -353,7 +356,8 @@
         <button type="button" id="batchAddr" class="ghost">Perbarui alamat</button>
       </div>
     </div>
-    <details class="perwrap" id="perwrap"><summary>Foto terpilih</summary>
+    <img id="preview" alt="Selected photo preview">
+    <details class="perwrap" id="perwrap"><summary>Atur foto ini</summary>
     <div id="perphoto" aria-label="Pengaturan foto terpilih">
       <h3>Foto terpilih: <span id="perName"></span></h3>
       <div class="hint" id="perSummary"></div>
@@ -653,6 +657,16 @@
   let randomRadius = 25;
   let stampTimeAuto = true;
   let batchWhenManual = false; // tanggal/jam panel diubah sendiri oleh pengguna
+  let panelAutoWhen = ""; // nilai tanggal+jam terakhir yang diisi aplikasi sendiri
+  function syncPanelAuto(){ panelAutoWhen = $("tgl").value + " " + $("jam").value; }
+  function detectPanelManual(){
+    // Pemilih tanggal/jam bawaan iOS di WebView bisa mengubah nilai tanpa
+    // event "input" yang andal, jadi bandingkan nilai panel dengan nilai
+    // terakhir yang diisi aplikasi. Beda berarti pengguna yang mengatur.
+    if (panelAutoWhen && ($("tgl").value + " " + $("jam").value) !== panelAutoWhen)
+      batchWhenManual = true;
+    return batchWhenManual;
+  }
   let editingIndex = null;
   let savedBatchItems = null;
   let viewerIndex = null;
@@ -755,8 +769,10 @@ timer = setTimeout(lift, 240);
       lastX = e.clientX;
       const dx = e.clientX - startX, dy = e.clientY - startY;
       if (!lifted){
-        if (Math.abs(dx) > 10 || Math.abs(dy) > 10){ clearTimeout(timer); timer = null; }
-        return;
+        if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)){
+          clearTimeout(timer); timer = null; lift(); // geser mendatar = mulai menyeret
+        } else if (Math.abs(dy) > 12){ clearTimeout(timer); timer = null; return; }
+        else return;
       }
       e.preventDefault();
       fig.style.transform = `translateX(${dx}px) scale(1.07)`;
@@ -781,7 +797,7 @@ timer = setTimeout(lift, 240);
   }
   function applyMainAnchor(){
     const m = mainItem(); if (!m) return;
-    if (m.date) setWhen(m.date);
+    if (m.date && !detectPanelManual()) setWhen(m.date);
     if (gpsValid(m.gps?.lat, m.gps?.lon)){
       setPoint(m.gps.lat, m.gps.lon);
       if (typeof map !== "undefined") map.setView([m.gps.lat, m.gps.lon], 17);
@@ -865,7 +881,7 @@ fig.append(main, del, num, cap);
   }
   function syncBatchPanel(){
     const panel = $("batchsimple"); if (!panel) return;
-    panel.style.display = photoBatch.length > 1 ? "block" : "none";
+    panel.style.display = (photoBatch.length >= 1 || photo) ? "block" : "none";
     const w = $("perwrap"); if (w) w.style.display = photoBatch.length > 1 ? "block" : "none";
     const mv = $("movebar");
     if (mv){ mv.style.display = photoBatch.length > 1 ? "flex" : "none";
@@ -920,6 +936,7 @@ fig.append(main, del, num, cap);
     const mySelect = ++photoSeq;
     selectedBatchIndex = index;
     editingIndex = null;
+    const pw = $("perwrap"); if (pw) pw.open = false;
     savedBatchItems = null;
     markSelectedThumb();
     $("loading").textContent = "Loading photo…";
@@ -981,6 +998,7 @@ fig.append(main, del, num, cap);
     const p = n => String(n).padStart(2,"0");
     $("tgl").value = `${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`;
     $("jam").value = `${p(t.getHours())}:${p(t.getMinutes())}`;
+    syncPanelAuto();
   })();
 
   // ---------- peta
@@ -1330,6 +1348,7 @@ fig.append(main, del, num, cap);
       $("afterpick").style.display = "flex";
       selesai();
       setStampSize(dariKamera ? 100 : autoSizeFor(img, "library"));
+      syncBatchPanel();
       if (dariKamera) useNow();
       else bacaExif(f, myPhoto);
     };
@@ -1386,7 +1405,9 @@ fig.append(main, del, num, cap);
 
   // hasil kamera bawaan iOS: berkas disajikan server lokal aplikasi
   window.geostampSetPhotoUrl = (url) => {
-    photoBatch = [];
+    const myPhoto = ++photoSeq;
+    batchWhenManual = false; editingIndex = null;
+    photoBatch = []; batchOutputs = [];
     clearThumbStrip();
     $("photocount").style.display = "none";
     $("photocount").textContent = "";
@@ -1397,7 +1418,14 @@ fig.append(main, del, num, cap);
     $("go").disabled = true;
     $("err").textContent = "";
     const im = new Image();
+    const batasMuat = setTimeout(() => {
+      if (myPhoto !== photoSeq) return;
+      $("loading").style.display = "none";
+      $("go").disabled = false;
+      $("err").textContent = "Camera photo took too long to load. Try again.";
+    }, 20000);
     im.onload = () => {
+      clearTimeout(batasMuat);
       if (myPhoto !== photoSeq) return;
       photo = im;
       currentPhotoName = "Camera photo";
@@ -1408,9 +1436,11 @@ fig.append(main, del, num, cap);
       $("loading").style.display = "none";
       $("go").disabled = false;
       setStampSize(100);
+      syncBatchPanel();
       useNow();                       // waktu selalu diambil ulang per foto
     };
     im.onerror = () => {
+      clearTimeout(batasMuat);
       if (myPhoto !== photoSeq) return;
       $("loading").style.display = "none";
       $("go").disabled = false;
@@ -1463,6 +1493,7 @@ fig.append(main, del, num, cap);
         const p2 = n => String(n).padStart(2,"0");
         $("tgl").value = `${w.getUTCFullYear()}-${p2(w.getUTCMonth()+1)}-${p2(w.getUTCDate())}`;
         $("jam").value = `${p2(w.getUTCHours())}:${p2(w.getUTCMinutes())}`;
+        syncPanelAuto();
       }
     }
   }
@@ -1483,6 +1514,7 @@ fig.append(main, del, num, cap);
       const p2 = n => String(n).padStart(2,"0");
       $("tgl").value = `${w.getUTCFullYear()}-${p2(w.getUTCMonth()+1)}-${p2(w.getUTCDate())}`;
       $("jam").value = `${p2(w.getUTCHours())}:${p2(w.getUTCMinutes())}`;
+      syncPanelAuto();
     }
   };
 
@@ -1496,6 +1528,7 @@ fig.append(main, del, num, cap);
     const p = n => String(n).padStart(2,"0");
     $("tgl").value = `${t.getFullYear()}-${p(t.getMonth()+1)}-${p(t.getDate())}`;
     $("jam").value = `${p(t.getHours())}:${p(t.getMinutes())}`;
+    batchWhenManual = false; syncPanelAuto();
 
     const bridge = window.webkit && window.webkit.messageHandlers &&
                    window.webkit.messageHandlers.getLocation;
@@ -1799,7 +1832,7 @@ fig.append(main, del, num, cap);
     }
     refreshSelectedPoint();
   });
-  ["tgl","jam"].forEach(id => $(id).addEventListener("input", () => { batchWhenManual = true; }));
+  ["tgl","jam"].forEach(id => ["input","change"].forEach(ev => $(id).addEventListener(ev, () => { batchWhenManual = true; })));
   $("segTimeMode").addEventListener("click", e => {
     const btn = e.target.closest("button"); if (!btn) return;
     stampTimeAuto = btn.dataset.value === "auto";
@@ -2393,6 +2426,7 @@ fig.append(main, del, num, cap);
     const w=new Date(d.getTime()+7*3600*1000), p=n=>String(n).padStart(2,"0");
     $("tgl").value=`${w.getUTCFullYear()}-${p(w.getUTCMonth()+1)}-${p(w.getUTCDate())}`;
     $("jam").value=`${p(w.getUTCHours())}:${p(w.getUTCMinutes())}`;
+    if (!inBatch) syncPanelAuto();
   }
   async function decodeForBatch(item){
     if(item.url){
@@ -2660,6 +2694,7 @@ fig.append(main, del, num, cap);
   $("preview").addEventListener("click", openSourceViewer);
 
   async function render(){
+    detectPanelManual();
     if(photoBatch.length===1){
       const item=photoBatch[0];
       if(item.date && editingIndex == null && !batchWhenManual)setWhen(item.date);

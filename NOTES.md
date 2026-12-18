@@ -532,3 +532,40 @@ handle, or main bar, tapping the third photo and moving it to first
 moved the panel date, time, and coordinates to that photo, document
 width stayed 390. No long explanatory text; stamp font size rules are
 unchanged.
+
+**18-12-2026, panel date/time really wins, touch drag, camera hang
+(1.13.12).** The owner reported three things on 1.13.11: photos saved
+from WhatsApp into the gallery that morning still stamped with today's
+date and the photo's own time after he set yesterday in the panel,
+dragging to reorder did not work, and taking a photo with the camera
+stuck forever on "Loading photo…". Causes, all reproduced: (1) the
+panel manual flag only listened for the "input" event, which the iOS
+native date/time picker in WKWebView does not reliably fire, so the
+gallery save date (PHAsset creationDate, sent as millis even without
+GPS) kept winning; reproduced headless with a change-only event, panel
+17 Dec 10:00, results still 18 Dec 08:01-08:03. The page now also
+listens for "change" and, more robustly, compares the panel value with
+the last value the app itself filled in, so any owner edit wins
+regardless of events. Same test after the fix: 17 Dec 10:00, 10:06,
+10:10 in batch order. (2) Touch drag never lifted: the thumbnail strip
+scrolled horizontally and any movement over 10px before the 240ms
+long-press cancelled the drag. Thumbnails now use touch-action pan-y
+and a horizontal move lifts the photo immediately; verified with real
+touch events in headless Chromium, order changed and the auto time
+sequence followed the new order. Move buttons remain. (3) The camera
+path referenced an undefined variable in the image onload handler, so
+it threw before hiding the loading text; the photo never attached.
+Fixed, with a 20-second load timeout that reports an error instead of
+hanging, and the Swift side now encodes and downscales the camera
+photo (max 3000px) off the main thread. Camera test in the harness:
+photo attached, loading hidden, Create enabled. The real iPhone
+camera cannot be exercised from here; the Swift change compiles in the
+build-ipa workflow. Stamp font size rules unchanged.
+The per-photo panel also no longer shows its data when a photo is
+tapped: tapping only selects the photo for reordering, the four batch
+settings stay primary, and per-photo settings hide behind one small
+"Atur foto ini" button, closed again on every selection.
+The four batch settings (date, time, coordinates, address) now show
+prominently in the Create tab above the preview and the Create button,
+for a single photo as well as a batch, without tapping a photo or
+opening any folded panel.
