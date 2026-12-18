@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.5">
+<meta name="app-version" content="1.13.6">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -81,14 +81,16 @@
   #preview { display:none; width:100%; height:132px; object-fit:cover; object-position:center 72%;
              border-radius:14px; margin-top:12px; background:#0f1620; border:1px solid var(--line); }
   #perphoto { display:none; margin-top:12px; padding:12px; border:1px solid var(--line);
-              border-radius:14px; background:#0f1620; }
-  #perphoto h3 { margin:0 0 4px; font-size:14px; }
-  #perphoto .per-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+              border-radius:14px; background:#0f1620; max-width:100%; overflow:hidden; }
+  #perphoto h3 { margin:0 0 4px; font-size:14px; overflow-wrap:anywhere; }
+  #perphoto .hint { overflow-wrap:anywhere; }
+  #perphoto .per-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:10px; }
+  #perphoto .field { min-width:0; }
   #perphoto input[type=number], #perphoto input[type=date], #perphoto input[type=time] {
-    width:100%; height:48px; padding:9px 11px; border-radius:12px; border:1px solid #37455c;
+    width:100%; min-width:0; height:48px; padding:9px 11px; border-radius:12px; border:1px solid #37455c;
     background:#222c3b; color:var(--txt); font-size:15px; font-family:inherit; }
-  #perphoto .segmented { flex-wrap:wrap; }
-  #perphoto .segmented button { flex:1 1 30%; }
+  #perphoto .segmented { display:flex; flex-wrap:wrap; max-width:100%; }
+  #perphoto .segmented button { flex:1 1 30%; min-width:0; overflow-wrap:anywhere; }
   #perphoto .per-actions { display:flex; gap:10px; margin-top:10px; }
   #perphoto .per-actions button { min-height:44px; font-size:14px; }
   .thumb.selected .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:11px; }
@@ -263,7 +265,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.5</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.6</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -309,13 +311,20 @@
           <button type="button" data-value="scatter">Bersama + sebar</button>
           <button type="button" data-value="shared">Bersama persis</button>
           <button type="button" data-value="manual">Manual</button>
+          <button type="button" data-value="first" id="perFirstBtn">Ikuti koordinat foto pertama</button>
         </div></div>
       <div class="per-grid">
-        <label class="field"><span>Latitude manual</span><input id="perLat" type="number" step="any" inputmode="decimal" placeholder="-0.019964"></label>
-        <label class="field"><span>Longitude manual</span><input id="perLon" type="number" step="any" inputmode="decimal" placeholder="109.337110"></label>
+        <label class="field"><span>Latitude manual</span><input id="perLat" type="number" step="any" inputmode="decimal" placeholder="Isi latitude"></label>
+        <label class="field"><span>Longitude manual</span><input id="perLon" type="number" step="any" inputmode="decimal" placeholder="Isi longitude"></label>
         <label class="field"><span>Tanggal foto ini</span><input id="perDate" type="date"></label>
         <label class="field"><span>Jam foto ini</span><input id="perTime" type="time"></label>
       </div>
+      <div class="seg-field" style="margin-top:10px"><span>Jam stempel batch</span>
+        <div class="segmented" id="segTimeMode" role="group" aria-label="Mode jam stempel">
+          <button type="button" data-value="manual" class="active">Manual per foto</button>
+          <button type="button" data-value="auto">Auto +3-7 menit</button>
+        </div></div>
+      <div class="hint" style="margin-top:6px">Auto: jam mulai dari foto pertama atau jam yang ditetapkan, lalu tiap foto berikutnya bergeser acak 3 sampai 7 menit berurutan.</div>
       <div class="seg-field" style="margin-top:10px"><span>Ukuran stempel foto ini · <b id="perSizeVal">ikut batch</b></span>
         <label class="size-field" aria-label="Ukuran stempel foto terpilih"><input id="perSize" type="range" min="50" max="150" step="5" value="100"></label></div>
       <div class="per-actions">
@@ -606,6 +615,7 @@
   let activeTab = "create";
   let coordMode = "photo";
   let randomRadius = 25;
+  let stampTimeAuto = false;
   let editingIndex = null;
   let savedBatchItems = null;
   let viewerIndex = null;
@@ -724,8 +734,8 @@
     const per = perOf(item);
     const shared = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
     const point = effectivePoint(item, shared);
-    const when = per.date ? `${per.date} ${per.time || ""}`.trim()
-      : (item.date ? "tanggal foto" : "tanggal batch");
+    const when = stampTimeAuto ? "jam auto +3-7 menit" : (per.date ? `${per.date} ${per.time || ""}`.trim()
+      : (item.date ? "tanggal foto" : "tanggal batch"));
     const size = per.size ? per.size + "%" : "ikut batch";
     const coord = point ? `${point.lat.toFixed(6)}, ${point.lon.toFixed(6)}` : "belum ada titik";
     return `${pointSourceLabel(item, point || shared || {lat:0,lon:0}, shared)} · ${coord} · ${when} · ukuran ${size}`;
@@ -739,13 +749,23 @@
     panel.style.display = "block";
     $("perName").textContent = `${selectedBatchIndex + 1}/${photoBatch.length} · ${batchName(item, selectedBatchIndex)}`;
     syncSegmented("segPerMode", per.mode);
-    $("perLat").value = per.lat ?? "";
-    $("perLon").value = per.lon ?? "";
-    $("perDate").value = per.date || "";
-    $("perTime").value = per.time || "";
+    const sharedPt = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
+    const curPt = gpsValid(per.lat, per.lon) ? { lat:per.lat, lon:per.lon }
+      : (gpsValid(item.gps?.lat, item.gps?.lon) ? item.gps : sharedPt);
+    $("perLat").value = curPt ? Number(curPt.lat).toFixed(6) : "";
+    $("perLon").value = curPt ? Number(curPt.lon).toFixed(6) : "";
+    if (per.date || per.time){ $("perDate").value = per.date || ""; $("perTime").value = per.time || ""; }
+    else if (item.date){
+      const w = new Date(new Date(item.date).getTime() + 7*3600*1000), pad = n => String(n).padStart(2,"0");
+      $("perDate").value = `${w.getUTCFullYear()}-${pad(w.getUTCMonth()+1)}-${pad(w.getUTCDate())}`;
+      $("perTime").value = `${pad(w.getUTCHours())}:${pad(w.getUTCMinutes())}`;
+    } else { $("perDate").value = ""; $("perTime").value = ""; }
     $("perSize").value = String(per.size || Number($("skala").value) || 100);
     $("perSizeVal").textContent = per.size ? per.size + "%" : "ikut batch";
-    $("perSummary").textContent = (gpsValid(item.gps?.lat, item.gps?.lon) ? "" :
+    const firstBtn = $("perFirstBtn");
+    const firstOk = gpsValid(photoBatch[0]?.gps?.lat, photoBatch[0]?.gps?.lon);
+    if (firstBtn){ firstBtn.disabled = !firstOk; firstBtn.title = firstOk ? "" : "Foto pertama juga tanpa koordinat"; }
+    $("perSummary").textContent = (!firstOk ? "Foto pertama juga tanpa koordinat, pilihan Ikuti koordinat foto pertama tidak tersedia. " : "") + (gpsValid(item.gps?.lat, item.gps?.lon) ? "" :
       "Foto ini tanpa EXIF. Isi sendiri koordinat serta tanggal dan jam stempelnya di bawah. ") + perSummaryText(item);
   }
   function refreshSelectedPoint(){
@@ -982,6 +1002,11 @@
     if (per && per.mode && per.mode !== "batch"){
       if (per.mode === "manual" && gpsValid(per.lat, per.lon)) return { lat:per.lat, lon:per.lon };
       if (per.mode === "gps" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return { lat:item.gps.lat, lon:item.gps.lon };
+      if (per.mode === "first"){
+        const fg = photoBatch[0]?.gps;
+        if (!gpsValid(fg?.lat, fg?.lon)) return null;
+        return scatterFrom({ lat:fg.lat, lon:fg.lon }, opts, 25); // sebaran acak radius 0-25 m dari foto pertama
+      }
       if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
       if (per.mode === "shared") return { lat:shared.lat, lon:shared.lon };
       // gps tanpa GPS, manual tanpa koordinat valid, dan scatter: sebar dari titik bersama
@@ -1018,6 +1043,12 @@
       if (per.mode === "manual" && gpsValid(per.lat, per.lon)) return "titik manual foto ini";
       if (per.mode === "gps" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return "GPS foto";
       if (per.mode === "shared") return "titik bersama persis (foto ini)";
+      if (per.mode === "first"){
+        const fg = photoBatch[0]?.gps;
+        if (!gpsValid(fg?.lat, fg?.lon)) return "foto pertama tanpa koordinat";
+        const jit = point && (Math.abs(point.lat-fg.lat) > 1e-9 || Math.abs(point.lon-fg.lon) > 1e-9);
+        return jit ? "koordinat foto pertama + sebaran 0-25m" : "koordinat foto pertama";
+      }
       const jittered = shared && point && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
       return jittered ? `titik bersama + sebaran ±${fallbackRadius()}m (foto ini)` : "titik bersama + sebaran (foto ini)";
     }
@@ -1666,6 +1697,12 @@
       per.lat = lat; per.lon = lon;
     }
     refreshSelectedPoint();
+  });
+  $("segTimeMode").addEventListener("click", e => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    stampTimeAuto = btn.dataset.value === "auto";
+    syncSegmented("segTimeMode", btn.dataset.value);
+    updatePerPanel();
   });
   ["perLat","perLon"].forEach(id => $(id).addEventListener("input", () => {
     const item = photoBatch[selectedBatchIndex]; if (!item) return;
@@ -2532,6 +2569,7 @@
       if (per && per.mode && per.mode !== "batch"){
         if (per.mode === "manual") return !gpsValid(per.lat, per.lon);
         if (per.mode === "gps") return !gpsValid(item.gps?.lat, item.gps?.lon);
+        if (per.mode === "first") return !gpsValid(photoBatch[0]?.gps?.lat, photoBatch[0]?.gps?.lon);
         return true;
       }
       return coordMode === "map" || !gpsValid(item.gps?.lat, item.gps?.lon);
@@ -2548,6 +2586,7 @@
     const outputs=[];
     const failures=[];
     let fallbackUsed = 0;
+    let prevAutoTime = null;
     const usedPoints = [];
     photoBatch.forEach(item => {
       const per = item.per;
@@ -2568,7 +2607,17 @@
         try {
           loaded = await decodeForBatch(item.file || item);
           photo=loaded.image; photoURL=loaded.url;
-          if(item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
+          if (stampTimeAuto){
+            if (prevAutoTime === null){
+              if (photoBatch[0]?.date) prevAutoTime = new Date(photoBatch[0].date);
+              else if (manual.date){ const [Y,M,D]=manual.date.split("-").map(Number); const [h,m]=(manual.time||"00:00").split(":").map(Number); prevAutoTime = new Date(Date.UTC(Y,M-1,D,h-7,m)); }
+              else prevAutoTime = new Date();
+            } else {
+              prevAutoTime = new Date(prevAutoTime.getTime() + (3 + Math.floor(Math.random()*5)) * 60000);
+            }
+            setWhen(prevAutoTime);
+          }
+          else if(item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
           else if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
           if (item.per?.size) setStampSize(item.per.size);
           else if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));

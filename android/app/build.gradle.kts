@@ -11,8 +11,8 @@ android {
         applicationId = "id.rhezka.geostamp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 63
-        versionName = "1.13.5"
+        versionCode = 64
+        versionName = "1.13.6"
     }
 
     buildTypes {

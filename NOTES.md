@@ -411,6 +411,22 @@ the point logic and simulating a mixed batch: manual, exact-shared, scatter,
 fallback, and GPS photos each landed on their chosen point with honest labels
 and no other photo changed.
 
+**18-12-2026, per-photo panel fixes, first-photo point, auto time (1.13.6).** The
+selected-photo panel in the Create tab no longer overflows phone width: source
+choices wrap inside the panel, long file names wrap, and the manual coordinate
+and date fields stay inside the screen (verified at 390 px, no horizontal
+overflow). Manual latitude/longitude now start from the selected photo's own
+GPS or the shared point, never an unrelated default, and date/time start from
+the photo's original time; photos without EXIF leave them empty to fill in.
+New per-photo source "Ikuti koordinat foto pertama": the photo uses the first
+batch photo's coordinate with a random scatter inside a 0-25 m radius, at
+least about 5 m away and never exactly equal to the first photo or any other
+batch point, labelled "koordinat foto pertama + sebaran 0-25m"; the choice is
+disabled with a note when the first photo also has no coordinate. New stamp
+time mode: Manual per photo as before, or Auto, where time starts from the
+first photo or the set time and each following photo shifts randomly 3 to 7
+minutes in batch order, never equal to the previous photo.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.
