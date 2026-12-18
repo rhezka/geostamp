@@ -381,6 +381,22 @@ opens and photos without coordinates fall back to the shared map point as
 before. The picker also asks for the current asset representation instead of
 automatic transcoding. Android behaviour is unchanged.
 
+**18-12-2026, last identical-point path closed (1.13.4).** Fallback scatter used
+to require more than one no-GPS photo in the batch (`missingGpsCount > 1`), and
+the shared point is auto-filled from the first readable photo GPS, so a single
+unreadable photo received that first photo's exact coordinate. Radius 0 also
+made every fallback point identical, and random scatter could land arbitrarily
+close to the shared point. Fallback photos now always scatter per photo with a
+minimum distance visible at stamp precision (fallback radius at least 10 m even
+when 0 is selected), and each scattered point is checked against every other
+point in the batch at 6-decimal precision so no two results share an exact
+coordinate from the fallback path. Photos with real GPS keep their own
+coordinate untouched. Result labels now read "GPS foto", "titik bersama +
+sebaran", or "titik bersama". Verified by extracting the batch logic and
+simulating mixed batches: before, one no-GPS photo duplicated the first photo
+exactly and radius 0 duplicated all; after, 4000 simulated batches across
+radius 0/10/25/50 produced no duplicate points.
+
 ## Where things live
 
 `index.html` holds the whole app. `tools/stempel_foto.py` is the batch version.

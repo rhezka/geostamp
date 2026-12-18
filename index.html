@@ -860,14 +860,25 @@
     });
   }
 
-  function offsetPoint(point, radiusMeters){
+  function offsetPoint(point, radiusMeters, minMeters = 0, fixedAngle = null, fixedDist = null){
     if (!radiusMeters) return { ...point };
-    const angle = Math.random() * Math.PI * 2;
-    const dist = radiusMeters * Math.sqrt(Math.random());
+    const angle = fixedAngle ?? Math.random() * Math.PI * 2;
+    const minDist = Math.min(minMeters, radiusMeters);
+    const dist = fixedDist ?? minDist + (radiusMeters - minDist) * Math.sqrt(Math.random());
     const dLat = (dist * Math.cos(angle)) / 111320;
     const dLon = (dist * Math.sin(angle)) /
       (111320 * Math.max(0.2, Math.cos(point.lat * Math.PI / 180)));
     return { lat: point.lat + dLat, lon: point.lon + dLon };
+  }
+
+  // Radius sebaran foto fallback: selalu ada, walau pilihan radius 0,
+  // supaya foto tanpa koordinat tidak pernah persis sama dengan foto lain.
+  function fallbackRadius(){
+    return Math.max(randomRadius, 10);
+  }
+
+  function pointKey(point){
+    return point.lat.toFixed(6) + "," + point.lon.toFixed(6);
   }
 
   function effectivePoint(item, shared, opts = {}){
@@ -875,20 +886,34 @@
       return { lat:item.gps.lat, lon:item.gps.lon };
     }
     if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
-    const useRadius = coordMode === "map" ||
-      (coordMode === "photo" && opts.jitterFallback && randomRadius > 0);
-    return useRadius
-      ? offsetPoint(shared, randomRadius)
-      : { lat:shared.lat, lon:shared.lon };
+    // Pratinjau satu foto menampilkan titik bersama apa adanya;
+    // sebaran hanya diterapkan saat batch benar-benar dibuat.
+    if (!opts.avoid) return { lat:shared.lat, lon:shared.lon };
+    const radius = coordMode === "photo" ? fallbackRadius() : randomRadius;
+    if (!radius) return { lat:shared.lat, lon:shared.lon };
+    const minDist = Math.min(5, radius * 0.4);
+    const avoid = new Set((opts.avoid || []).map(pointKey));
+    avoid.add(pointKey(shared));
+    for (let attempt = 0; attempt < 50; attempt++){
+      const point = offsetPoint(shared, radius, minDist);
+      if (!avoid.has(pointKey(point))) return point;
+    }
+    // Cadangan deterministik sudut emas bila acak terus bertabrakan.
+    for (let i = 1; i <= 360; i++){
+      const dist = minDist + (radius - minDist) * ((i % 10) / 10);
+      const point = offsetPoint(shared, radius, minDist, i * 2.399963, dist);
+      if (!avoid.has(pointKey(point))) return point;
+    }
+    return offsetPoint(shared, radius, minDist);
   }
 
   function pointSourceLabel(item, point, shared){
-    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return "EXIF";
+    if (coordMode === "photo" && gpsValid(item?.gps?.lat, item?.gps?.lon)) return "GPS foto";
     if (coordMode === "photo"){
       const jittered = shared && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
-      return jittered ? `shared fallback ±${randomRadius}m` : "shared fallback";
+      return jittered ? `titik bersama + sebaran ±${fallbackRadius()}m` : "titik bersama";
     }
-    return randomRadius > 0 ? `map ±${randomRadius}m` : "map point";
+    return randomRadius > 0 ? `titik peta + sebaran ±${randomRadius}m` : "titik peta";
   }
 
   function batchCountText(){
@@ -1905,7 +1930,7 @@
           date: when.dt,
           size: Number($("skala").value),
           source: photoBatch[0]?.source || "library",
-          pointSource: coordMode === "photo" ? "EXIF" : (randomRadius > 0 ? `map ±${randomRadius}m` : "map point"),
+          pointSource: coordMode === "photo" ? "GPS foto" : (randomRadius > 0 ? `titik peta + sebaran ±${randomRadius}m` : "titik peta"),
           coordMode, randomRadius,
           style: gaya, position: posisi, zoom: zoomMode
         }];
@@ -2342,7 +2367,6 @@
       return finishEditIfNeeded(b64);
     }
     const sharedPoint = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
-    const missingGpsCount = photoBatch.filter(item => !gpsValid(item.gps?.lat, item.gps?.lon)).length;
     const needsSharedPoint = coordMode === "map" ||
       photoBatch.some(item => !gpsValid(item.gps?.lat, item.gps?.lon));
     if(needsSharedPoint && !sharedPoint){
@@ -2357,6 +2381,9 @@
     const outputs=[];
     const failures=[];
     let fallbackUsed = 0;
+    const usedPoints = coordMode === "photo"
+      ? photoBatch.filter(item => gpsValid(item.gps?.lat, item.gps?.lon)).map(item => ({ lat:item.gps.lat, lon:item.gps.lon }))
+      : [];
     inBatch = true;
     try {
       for(let i=0;i<photoBatch.length;i++){
@@ -2370,7 +2397,8 @@
           photo=loaded.image; photoURL=loaded.url;
           if(item.date)setWhen(item.date); else {$("tgl").value=manual.date;$("jam").value=manual.time;}
           if (!stampSizeManual) setStampSize(autoSizeFor(photo, item.source || "library"));
-          const point = effectivePoint(item, sharedPoint, { jitterFallback: missingGpsCount > 1 });
+          const point = effectivePoint(item, sharedPoint, { avoid: usedPoints });
+          if (point) usedPoints.push(point);
           if (!point) throw new Error("No location available for " + batchName(item, i));
           if (coordMode === "photo" && !gpsValid(item.gps?.lat, item.gps?.lon)) fallbackUsed++;
           lat = point.lat; lon = point.lon;
