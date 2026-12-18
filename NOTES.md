@@ -505,3 +505,30 @@ order. Tested in headless Chromium at 390px: handle drag moved a photo two
 places with siblings shifting, move buttons moved it left and right, and
 document width stayed 390. No long explanatory text; stamp font size rules
 are unchanged.
+
+**18-12-2026, first photo is the anchor, bigger clean thumbnails,
+date/time fix (1.13.11).** The owner reported thumbnails were too small
+and crowded with icons, and most seriously that changing the date and
+time did not change the stamp. Cause of the date/time bug: photos saved
+from WhatsApp into the gallery still carry a creation date, so every
+batch item had a date and the render always used the photo's own date,
+ignoring the panel date and start time the owner set; the single-photo
+render also overwrote the panel date with the photo date on every run.
+Reproduced headless: panel set to 20 Dec 2026 10:00, results still
+stamped 17 Dec with the old times. Now editing the panel date or time
+marks it as owner-set: photos without GPS follow the panel date with
+auto spacing of a random 3-7 minutes in batch order, complete-EXIF
+photos keep their original metadata, and per-photo manual dates are
+still honoured. Same test after the fix: no-GPS photos stamped
+20 Dec 10:07 and 10:11, the EXIF photo unchanged. The first photo in
+batch order is now automatically the anchor; manual main-photo choice
+(star buttons, main bar, set-main buttons, UTAMA badge) is removed, and
+moving another photo to first moves the anchor with it. Thumbnails are
+116px and clean: only the order number, a "tanpa EXIF" caption when
+there is no GPS, and the small remove button. Reordering is tap the
+photo, then the big "◀ Geser" / "Geser ▶" buttons; long-press drag
+still works. Tested headless at 390px: thumbnails 116px, no star,
+handle, or main bar, tapping the third photo and moving it to first
+moved the panel date, time, and coordinates to that photo, document
+width stayed 390. No long explanatory text; stamp font size rules are
+unchanged.

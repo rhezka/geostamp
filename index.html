@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.10">
+<meta name="app-version" content="1.13.11">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -107,48 +107,32 @@
   #perphoto .per-actions { display:flex; gap:10px; margin-top:10px; }
   #perphoto .per-actions button { min-height:44px; font-size:14px; }
   .thumb.selected .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:11px; }
-  .thumb.is-main .thumb-main { outline:3px solid #f59e0b; outline-offset:2px; }
   .thumb-num { position:absolute; left:4px; top:4px; z-index:3; min-width:22px; height:22px; padding:0 5px;
     border-radius:11px; background:rgba(5,8,12,.82); color:#fff; font-size:12px; font-weight:700;
     display:flex; align-items:center; justify-content:center; pointer-events:none; }
-  .thumb-star { position:absolute; left:2px; bottom:52px; z-index:3; width:34px; height:34px; min-height:34px;
-    padding:0; margin:0; border-radius:50%; background:rgba(5,8,12,.82); color:#fbbf24;
-    border:1px solid rgba(251,191,36,.7); font-size:16px; line-height:1; }
-  .thumb.is-main .thumb-star { background:#f59e0b; color:#111; }
-  .thumb-mainbadge { position:absolute; right:2px; bottom:54px; z-index:3; padding:2px 6px; border-radius:8px;
-    background:#f59e0b; color:#111; font-size:10px; font-weight:800; pointer-events:none; }
   .thumb.dragging { opacity:.92; }
   .thumb.lifted { z-index:9; }
   .thumb.lifted .thumb-main { outline:3px solid var(--accent); outline-offset:2px; border-radius:13px;
     box-shadow:0 10px 24px rgba(0,0,0,.55); }
-  .thumb-handle { position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:4;
-    width:48px; height:30px; min-height:30px; padding:0; margin:0; border-radius:15px;
-    background:rgba(5,8,12,.85); color:#fff; border:1px solid rgba(255,255,255,.45);
-    font-size:15px; line-height:1; touch-action:none; cursor:grab; }
-  .thumb-handle:active { cursor:grabbing; background:var(--accent); }
   .thumb img { -webkit-user-drag:none; user-select:none; -webkit-user-select:none; }
   #movebar { display:none; align-items:stretch; gap:10px; margin-top:8px; }
   #movebar button { flex:1; min-height:54px; font-size:16px; font-weight:700; border-radius:14px; }
   #movebar button:disabled { opacity:.35; }
   #movePos { display:flex; align-items:center; justify-content:center; min-width:76px;
     font-size:14px; font-weight:700; color:var(--dim); }
-  #mainbar { display:none; align-items:center; gap:10px; margin-top:10px; padding:10px 12px;
-    border:1px solid #f59e0b; border-radius:12px; font-size:14px; }
-  #mainbar b { color:#fbbf24; }
-  #mainbar button { margin-left:auto; min-height:40px; }
   #thumbstrip { display:none; gap:10px; overflow-x:auto; padding:12px 1px 4px; scrollbar-width:none; }
   #thumbstrip::-webkit-scrollbar { display:none; }
-  .thumb { position:relative; flex:0 0 84px; width:84px; transition:transform .18s ease; margin:0; scroll-snap-align:start; }
-  .thumb-main { width:84px; height:84px; min-height:84px; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
+  .thumb { position:relative; flex:0 0 116px; width:116px; transition:transform .18s ease; margin:0; scroll-snap-align:start; }
+  .thumb-main { width:116px; height:116px; min-height:116px; padding:0; margin:0; border-radius:11px; background:transparent; display:block; }
   .thumb-main:active { transform:scale(.97); }
   .thumb.selected img { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(59,130,246,.55); }
   .thumb-remove { position:absolute; top:2px; right:2px; width:32px; height:32px; min-height:32px;
                   padding:0; margin:0; border-radius:50%; background:rgba(5,8,12,.78); color:#fff;
                   border:1px solid rgba(255,255,255,.35); font-size:16px; line-height:1; z-index:2; }
   .thumb-remove:active { background:#b91c1c; transform:scale(.94); }
-  .thumb img { display:block; width:84px; height:84px; object-fit:cover; border-radius:10px;
+  .thumb img { display:block; width:116px; height:116px; object-fit:cover; border-radius:10px;
                border:1px solid var(--line); background:#0f1620; }
-  .thumb figcaption { margin-top:5px; font-size:10px; line-height:1.2; color:var(--dim); text-align:center;
+  .thumb figcaption { margin-top:5px; font-size:11px; min-height:13px; line-height:1.2; color:var(--dim); text-align:center;
                       white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .searchwrap { position:relative; margin-bottom:10px; }
   #q { width:100%; height:50px; padding:12px 48px 12px 40px; border-radius:12px; border:1px solid #37455c;
@@ -307,7 +291,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.10</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.11</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -341,7 +325,6 @@
     <input id="file" type="file" accept="image/*,.heic,.heif" multiple>
     <input id="cam" type="file" accept="image/*" capture="environment">
     <div class="hint" id="loading" style="display:none;text-align:center">Loading photo…</div>
-    <div id="mainbar"><span>★ <b>Utama:</b> <span id="mainName"></span></span><button type="button" id="btnSetMain" class="ghost">Jadikan utama</button></div>
     <div id="thumbstrip" aria-label="Selected photos"></div>
     <div id="movebar"><button type="button" id="moveLeft" class="ghost">◀ Geser</button><span id="movePos"></span><button type="button" id="moveRight" class="ghost">Geser ▶</button></div>
     <img id="preview" alt="Selected photo preview">
@@ -361,7 +344,7 @@
         <label class="field"><span>Longitude</span><input id="batchLon" type="number" step="any" inputmode="decimal" placeholder="Isi longitude"></label>
       </div>
       <div class="per-actions">
-        <button type="button" id="batchFirst" class="ghost">Koordinat foto utama</button>
+        <button type="button" id="batchFirst" class="ghost">Koordinat foto pertama</button>
         <button type="button" id="batchMap" class="ghost">Atur di peta</button>
       </div>
       <div class="seg-field" style="margin-top:10px"><span>4. Alamat</span>
@@ -381,7 +364,7 @@
           <button type="button" data-value="scatter">Bersama + sebar</button>
           <button type="button" data-value="shared">Bersama persis</button>
           <button type="button" data-value="manual">Manual</button>
-          <button type="button" data-value="first" id="perFirstBtn">Ikuti foto utama</button>
+          <button type="button" data-value="first" id="perFirstBtn">Ikuti foto pertama</button>
         </div></div>
       <div class="per-grid">
         <label class="field"><span>Latitude manual</span><input id="perLat" type="number" step="any" inputmode="decimal" placeholder="Isi latitude"></label>
@@ -392,7 +375,6 @@
       <div class="seg-field" style="margin-top:10px"><span>Ukuran · <b id="perSizeVal">ikut batch</b></span>
         <label class="size-field" aria-label="Ukuran stempel foto terpilih"><input id="perSize" type="range" min="50" max="150" step="5" value="100"></label></div>
       <div class="per-actions">
-        <button type="button" id="perMain" class="ghost">Jadikan foto utama</button>
         <button type="button" id="perUseMap" class="ghost">Pakai titik peta</button>
         <button type="button" id="perReset" class="ghost">Kembali ke batch</button>
       </div>
@@ -670,12 +652,12 @@
   let coordMode = "map";
   let randomRadius = 25;
   let stampTimeAuto = true;
+  let batchWhenManual = false; // tanggal/jam panel diubah sendiri oleh pengguna
   let editingIndex = null;
   let savedBatchItems = null;
   let viewerIndex = null;
   let viewerIsSource = false;
   let selectedBatchIndex = 0;
-  let mainBatchIndex = 0;
   let currentPhotoName = "Photo";
   let thumbURLs = [];
   let inBatch = false;
@@ -725,22 +707,18 @@
     return item?.file?.name || item?.name || `Photo ${i + 1}`;
   }
 
-  function mainItem(){ return photoBatch[mainBatchIndex] || photoBatch[0] || null; }
-  function setMainPhoto(i){
-    if (!photoBatch[i]) return;
-    mainBatchIndex = i; selectedBatchIndex = i;
-    applyMainAnchor(); selectBatchItem(i);
-  }
+  // Foto pertama dalam urutan batch otomatis jadi patokan.
+  function mainItem(){ return photoBatch[0] || null; }
   function moveBatchItem(from, to){
     if (from === to || from < 0 || to < 0 || from >= photoBatch.length || to >= photoBatch.length) return;
-    const mainItemRef = photoBatch[mainBatchIndex];
+    const firstBefore = photoBatch[0];
     const selItemRef = photoBatch[selectedBatchIndex];
     const [it] = photoBatch.splice(from, 1);
     photoBatch.splice(to, 0, it);
-    mainBatchIndex = photoBatch.indexOf(mainItemRef);
     selectedBatchIndex = photoBatch.indexOf(selItemRef);
     batchOutputs = [];
-    renderThumbStrip(photoBatch); syncBatchPanel(); updatePerPanel();
+    if (photoBatch[0] !== firstBefore) applyMainAnchor();
+    else { renderThumbStrip(photoBatch); syncBatchPanel(); updatePerPanel(); }
   }
   let suppressThumbClick = false;
   function attachThumbDrag(fig, i){
@@ -768,10 +746,9 @@
       }, 30);
     }
     fig.addEventListener("pointerdown", e => {
-      if (e.target.closest(".thumb-remove,.thumb-star")) return;
+      if (e.target.closest(".thumb-remove")) return;
       startX = lastX = e.clientX; startY = e.clientY; pid = e.pointerId; lifted = false; target = i;
-      if (e.target.closest(".thumb-handle")) lift();
-      else timer = setTimeout(lift, 240);
+timer = setTimeout(lift, 240);
     });
     fig.addEventListener("pointermove", e => {
       if (pid !== e.pointerId) return;
@@ -838,7 +815,7 @@
       if (!src) return;
       if (item.file instanceof Blob) thumbURLs.push(src);
       const fig = document.createElement("div");
-      fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "") + (i === mainBatchIndex ? " is-main" : "");
+      fig.className = "thumb" + (i === selectedBatchIndex ? " selected" : "");
       fig.dataset.index = i;
       const main = document.createElement("button");
       main.type = "button";
@@ -860,16 +837,10 @@
         removeBatchItem(i);
       });
       const num = document.createElement("span"); num.className = "thumb-num"; num.textContent = i + 1;
-      const star = document.createElement("button"); star.type = "button"; star.className = "thumb-star";
-      star.textContent = "★"; star.setAttribute("aria-label", "Jadikan foto utama");
-      star.addEventListener("click", e => { e.stopPropagation(); setMainPhoto(i); });
       const cap = document.createElement("figcaption");
-      cap.textContent = (i === mainBatchIndex ? "★ Utama" : (gpsValid(item.gps?.lat, item.gps?.lon) ? "EXIF" : "tanpa EXIF")) + (item.per?.date ? " · manual" : "");
+      cap.textContent = gpsValid(item.gps?.lat, item.gps?.lon) ? "" : "tanpa EXIF";
       cap.title = batchName(item, i);
-      const handle = document.createElement("button"); handle.type = "button"; handle.className = "thumb-handle";
-      handle.textContent = "⠿"; handle.setAttribute("aria-label", "Geser urutan foto " + (i + 1));
-      fig.append(main, del, num, star, handle, cap);
-      if (i === mainBatchIndex){ const b=document.createElement("span"); b.className="thumb-mainbadge"; b.textContent="UTAMA"; fig.appendChild(b); }
+fig.append(main, del, num, cap);
       attachThumbDrag(fig, i);
       strip.appendChild(fig);
     });
@@ -895,11 +866,6 @@
   function syncBatchPanel(){
     const panel = $("batchsimple"); if (!panel) return;
     panel.style.display = photoBatch.length > 1 ? "block" : "none";
-    const mbar = $("mainbar");
-    if (mbar){ mbar.style.display = photoBatch.length > 1 ? "flex" : "none";
-      $("mainName").textContent = `foto ${mainBatchIndex + 1}`;
-      const b = $("btnSetMain"); const isMain = selectedBatchIndex === mainBatchIndex;
-      b.textContent = isMain ? "★ Utama" : `Jadikan foto ${selectedBatchIndex + 1} utama`; b.disabled = isMain; }
     const w = $("perwrap"); if (w) w.style.display = photoBatch.length > 1 ? "block" : "none";
     const mv = $("movebar");
     if (mv){ mv.style.display = photoBatch.length > 1 ? "flex" : "none";
@@ -936,11 +902,8 @@
     $("perSizeVal").textContent = per.size ? per.size + "%" : "ikut batch";
     const firstBtn = $("perFirstBtn");
     const firstOk = gpsValid(mainItem()?.gps?.lat, mainItem()?.gps?.lon);
-    if (firstBtn){ firstBtn.disabled = !firstOk; firstBtn.title = firstOk ? "" : "Foto utama tanpa koordinat"; }
+    if (firstBtn){ firstBtn.disabled = !firstOk; firstBtn.title = firstOk ? "" : "Foto pertama tanpa koordinat"; }
     $("perSummary").textContent = perSummaryText(item);
-    const mb = $("perMain");
-    if (mb){ const isMain = selectedBatchIndex === mainBatchIndex;
-      mb.textContent = isMain ? "★ Foto utama" : "Jadikan foto utama"; mb.disabled = isMain; }
   }
   function refreshSelectedPoint(){
     const item = photoBatch[selectedBatchIndex];
@@ -987,10 +950,6 @@
   function removeBatchItem(index){
     if (index < 0 || index >= photoBatch.length) return;
     photoBatch.splice(index, 1);
-    if (index < mainBatchIndex) mainBatchIndex--;
-    else if (index === mainBatchIndex)
-      mainBatchIndex = Math.max(0, photoBatch.findIndex(x => gpsValid(x.gps?.lat, x.gps?.lon) || x.date));
-    if (mainBatchIndex < 0) mainBatchIndex = 0;
     batchOutputs = [];
     editingIndex = null;
     savedBatchItems = null;
@@ -1177,7 +1136,7 @@
       if (per.mode === "first"){
         const fg = mainItem()?.gps;
         if (!gpsValid(fg?.lat, fg?.lon)) return null;
-        return scatterFrom({ lat:fg.lat, lon:fg.lon }, opts, 25); // sebaran acak radius 0-25 m dari foto utama
+        return scatterFrom({ lat:fg.lat, lon:fg.lon }, opts, 25); // sebaran acak radius 0-25 m dari foto pertama
       }
       if (!shared || !gpsValid(shared.lat, shared.lon)) return null;
       if (per.mode === "shared") return { lat:shared.lat, lon:shared.lon };
@@ -1215,9 +1174,9 @@
       if (per.mode === "shared") return "titik bersama persis (foto ini)";
       if (per.mode === "first"){
         const fg = mainItem()?.gps;
-        if (!gpsValid(fg?.lat, fg?.lon)) return "foto utama tanpa koordinat";
+        if (!gpsValid(fg?.lat, fg?.lon)) return "foto pertama tanpa koordinat";
         const jit = point && (Math.abs(point.lat-fg.lat) > 1e-9 || Math.abs(point.lon-fg.lon) > 1e-9);
-        return jit ? "foto utama + sebaran 0-25m" : "foto utama";
+        return jit ? "foto pertama + sebaran 0-25m" : "foto pertama";
       }
       const jittered = shared && point && (Math.abs(point.lat-shared.lat) > 1e-9 || Math.abs(point.lon-shared.lon) > 1e-9);
       return jittered ? `titik bersama + sebaran ±${fallbackRadius()}m (foto ini)` : "titik bersama + sebaran (foto ini)";
@@ -1840,6 +1799,7 @@
     }
     refreshSelectedPoint();
   });
+  ["tgl","jam"].forEach(id => $(id).addEventListener("input", () => { batchWhenManual = true; }));
   $("segTimeMode").addEventListener("click", e => {
     const btn = e.target.closest("button"); if (!btn) return;
     stampTimeAuto = btn.dataset.value === "auto";
@@ -1882,14 +1842,8 @@
     perOf(item).size = Number(e.target.value) || null;
     updatePerPanel();
   });
-  $("btnSetMain").addEventListener("click", () => setMainPhoto(selectedBatchIndex));
   $("moveLeft").addEventListener("click", () => { if (selectedBatchIndex > 0){ moveBatchItem(selectedBatchIndex, selectedBatchIndex - 1); selectBatchItem(selectedBatchIndex); } });
   $("moveRight").addEventListener("click", () => { if (selectedBatchIndex < photoBatch.length - 1){ moveBatchItem(selectedBatchIndex, selectedBatchIndex + 1); selectBatchItem(selectedBatchIndex); } });
-  $("perMain").addEventListener("click", () => {
-    if (!photoBatch[selectedBatchIndex]) return;
-    mainBatchIndex = selectedBatchIndex;
-    applyMainAnchor();
-  });
   $("perUseMap").addEventListener("click", () => {
     const item = photoBatch[selectedBatchIndex]; if (!item || !Number.isFinite(lat)) return;
     const per = perOf(item);
@@ -2305,7 +2259,7 @@
   async function loadPhotoBatch(files){
     const myBatch = ++photoSeq;
     selectedBatchIndex = 0;
-    mainBatchIndex = 0;
+    batchWhenManual = false;
     photoBatch = [];
     $("batch-results").replaceChildren();
     $("batch-results").style.display = "none";
@@ -2376,8 +2330,8 @@
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
       selectedBatchIndex = 0;
-      mainBatchIndex = 0;
-      photoBatch = items.map((it, i) => ({
+      batchWhenManual = false;
+        photoBatch = items.map((it, i) => ({
         url: it.url,
         name: it.name || `photo-${i+1}.jpg`,
         date: Number.isFinite(it.millis) ? new Date(it.millis) : null,
@@ -2708,7 +2662,7 @@
   async function render(){
     if(photoBatch.length===1){
       const item=photoBatch[0];
-      if(item.date && editingIndex == null)setWhen(item.date);
+      if(item.date && editingIndex == null && !batchWhenManual)setWhen(item.date);
       if(item.gps && (coordMode === "photo" || editingIndex == null)){lat=item.gps.lat;lon=item.gps.lon;}
       if(!photo && item.url){
         const loaded=await decodeForBatch(item); photo=loaded.image; photoURL=loaded.url;
@@ -2753,7 +2707,7 @@
       let t = new Date(Date.UTC(Y,M-1,D,h-7,m));
       photoBatch.forEach((it, idx) => {
         if (idx > 0) t = new Date(t.getTime() + (3 + Math.floor(Math.random()*5)) * 60000);
-        if (!it.date && !it.per?.date) autoTimes.set(idx, new Date(t));
+        if (!it.per?.date && (batchWhenManual ? !gpsValid(it.gps?.lat, it.gps?.lon) : !it.date)) autoTimes.set(idx, new Date(t));
       });
     }
     const usedPoints = [];
@@ -2777,6 +2731,10 @@
           loaded = await decodeForBatch(item.file || item);
           photo=loaded.image; photoURL=loaded.url;
           if (item.per?.date){$("tgl").value=item.per.date;$("jam").value=item.per.time || manual.time;}
+          else if (batchWhenManual && !gpsValid(item.gps?.lat, item.gps?.lon)){
+            if (stampTimeAuto && autoTimes.has(i)) setWhen(autoTimes.get(i));
+            else {$("tgl").value=manual.date;$("jam").value=manual.time;}
+          }
           else if (item.date){ setWhen(item.date); }
           else if (stampTimeAuto && autoTimes.has(i)){ setWhen(autoTimes.get(i)); }
           else {$("tgl").value=manual.date;$("jam").value=manual.time;}
