@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.16">
+<meta name="app-version" content="1.13.17">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -207,7 +207,7 @@
   .hint { font-size:12.5px; color:var(--dim); line-height:1.5; }
   #outimg { display:none; width:100%; max-height:56vh; object-fit:contain; border-radius:13px; background:#05080c; }
   #save { margin-top:12px; min-height:52px; }
-  #saveall { display:none !important; }
+  #saveall { display:none; }
   body[data-active-tab="results"] #save { display:none !important; }
   #exifinfo { margin-top:10px; word-break:break-word; }
   #batch-results { display:none; gap:12px; margin-top:12px; overflow-x:auto; padding:1px 1px 6px;
@@ -307,7 +307,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.16</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.17</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -646,7 +646,7 @@
   const HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
   const BULAN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 
-  let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastFile = null, lastB64 = null;
+  let photo = null, photoURL = null, outURL = null, lastCanvas = null, lastBlob = null;
   let photoBatch = [];
   let batchOutputs = [];
   let activeTab = "create";
@@ -1020,6 +1020,7 @@ fig.append(main, del, num, cap);
   function removeBatchItem(index){
     if (index < 0 || index >= photoBatch.length) return;
     photoBatch.splice(index, 1);
+    revokeBatchOutputURLs();
     batchOutputs = [];
     editingIndex = null;
     savedBatchItems = null;
@@ -1097,13 +1098,18 @@ fig.append(main, del, num, cap);
     if (navigator.onLine !== false) cacheTiles(la, lo).catch(() => {});
   }
 
-  // simpan tile di sekitar titik (5x5 pada zoom 19, 18, dan 17) agar stempel
-  // masih punya peta saat offline di titik yang pernah dibuka
+  // simpan tile di sekitar titik (5x5 pada zoom yang dipakai mode tampilan)
+  // agar stempel masih punya peta saat offline di titik yang pernah dibuka
+  const TILE_CACHE_MAX = 600;
   async function cacheTiles(la, lo){
     if (!("caches" in window)) return;
+    if (navigator.connection && navigator.connection.saveData) return;
     const gaya = $("gaya").value;
+    const levels = zoomMode === "close" ? [19, 18]
+                 : zoomMode === "wide" ? [17, 16, 15]
+                 : [19, 18, 17];
     const urls = [];
-    for (const z of [19, 18, 17]){
+    for (const z of levels){
       if (z > TILES[gaya].max) continue;
       const fx = lon2tile(lo, z), fy = lat2tile(la, z);
       const cx = Math.floor(fx), cy = Math.floor(fy);
@@ -1112,19 +1118,59 @@ fig.append(main, del, num, cap);
           urls.push(TILES[gaya].url(z, cx + dx, cy + dy));
     }
     const c = await caches.open("geostamp-tiles-cors");
+    const antre = [];
     for (const u of urls){
-      try {
-        const hit = await c.match(u);
-        if (hit) continue;
-        const r = await fetch(u, { mode: "cors" });   // CORS agar kanvas tidak tercemar
-        if (r && r.ok) await c.put(u, r.clone());
-      } catch (e) { /* abaikan */ }
+      if (!(await c.match(u))) antre.push(u);
     }
+    // empat unduhan paralel; berhenti bila sudah tidak ada yang tersisa
+    const worker = async () => {
+      while (antre.length){
+        const u = antre.shift();
+        try {
+          const r = await fetch(u, { mode: "cors" });   // CORS agar kanvas tidak tercemar
+          if (r && r.ok) await c.put(u, r.clone());
+        } catch (e) { /* abaikan */ }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    // batasi jumlah tile agar cache tidak membengkak tanpa batas
+    try {
+      const keys = await c.keys();
+      if (keys.length > TILE_CACHE_MAX){
+        const buang = keys.slice(0, keys.length - TILE_CACHE_MAX);
+        await Promise.all(buang.map(k => c.delete(k)));
+      }
+    } catch (e) { /* abaikan */ }
   }
 
   let revSeq = 0;
+  // Cache alamat singkat per area (~150 m): batch foto berdekatan tidak
+  // memanggil Nominatim berulang kali dan tetap ramah batas 1 permintaan/detik.
+  const addrCache = [];
+  function cachedAddr(la, lo){
+    for (let i = addrCache.length - 1; i >= 0; i--){
+      const e = addrCache[i];
+      if (Math.abs(e.lat - la) <= 0.0015 && Math.abs(e.lon - lo) <= 0.0015) return e;
+    }
+    return null;
+  }
+  function rememberAddr(la, lo, alamatBaru, judulBaru){
+    addrCache.push({ lat: la, lon: lo, alamat: alamatBaru, judul: judulBaru });
+    if (addrCache.length > 120) addrCache.shift();
+  }
   function reverse(la, lo){
     const my = ++revSeq;
+    const hit = cachedAddr(la, lo);
+    if (hit){
+      alamat = hit.alamat; judul = hit.judul;
+      $("addr").textContent = alamat || "address not found"; syncBatchPanel();
+      return Promise.resolve();
+    }
+    if (navigator.onLine === false){
+      alamat = ""; judul = "";
+      $("addr").textContent = "Offline — address needs internet"; syncBatchPanel();
+      return Promise.resolve();
+    }
     const u = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=id&zoom=18"
             + "&lat=" + la.toFixed(6) + "&lon=" + lo.toFixed(6);
     return fetch(u).then(r => r.json()).then(j => {
@@ -1150,6 +1196,7 @@ fig.append(main, del, num, cap);
       [ a.road, a.neighbourhood, a.hamlet, a.village, a.suburb, a.city_district, kota,
         kota ? null : region, state, country ].forEach(push);
       alamat = parts.join(", ") || j.display_name || "";
+      rememberAddr(la, lo, alamat, judul);
       $("addr").textContent = alamat || "address not found"; syncBatchPanel();
     }).catch(() => {
       if (my !== revSeq) return;
@@ -1370,6 +1417,7 @@ fig.append(main, del, num, cap);
   function loadPhoto(f, dariKamera){
     if (!f) return;
     cameraSingle = !!dariKamera; stampTimeAuto = !dariKamera; batchWhenManual = false;
+    revokeBatchOutputURLs();
     photoBatch = []; batchOutputs = [];
     $("saveall").style.display = "none";
     clearThumbStrip();
@@ -1462,6 +1510,7 @@ fig.append(main, del, num, cap);
     const myPhoto = ++photoSeq;
     cameraSingle = true; stampTimeAuto = false;
     batchWhenManual = false; editingIndex = null;
+    revokeBatchOutputURLs();
     photoBatch = []; batchOutputs = [];
     clearThumbStrip();
     $("photocount").style.display = "none";
@@ -1484,6 +1533,7 @@ fig.append(main, del, num, cap);
       if (myPhoto !== photoSeq) return;
       photo = im;
       currentPhotoName = "Camera photo";
+      if (photoURL && photoURL.indexOf("blob:") === 0) URL.revokeObjectURL(photoURL);
       photoURL = url;
       $("preview").src = url;
       $("preview").style.display = "block";
@@ -1935,7 +1985,8 @@ fig.append(main, del, num, cap);
   function clearAll(){
     photoSeq++;
     cameraSingle = false;
-    photo = null; lastCanvas = null; lastFile = null; lastB64 = null; photoBatch = []; batchOutputs = [];
+    revokeBatchOutputURLs();
+    photo = null; lastCanvas = null; lastBlob = null; photoBatch = []; batchOutputs = [];
     selectedBatchIndex = 0; currentPhotoName = "Photo"; editingIndex = null; savedBatchItems = null;
     clearThumbStrip();
     $("photocount").style.display = "none";
@@ -1993,7 +2044,9 @@ fig.append(main, del, num, cap);
       const akhir = (v) => { if (!selesai){ selesai = true; resolve(v); } };
       const coba = () => {
         const img = new Image();
-        const jam = setTimeout(() => { if (++n < tries) coba(); else akhir(null); }, 7000);
+        // batas tunggu singkat: tile macet tidak boleh menahan seluruh batch;
+        // ulangan hanya untuk galat jaringan cepat, bukan batas waktu.
+        const jam = setTimeout(() => akhir(null), 4500);
         img.crossOrigin = "anonymous";
         img.onload = () => { clearTimeout(jam); akhir(img); };
         img.onerror = () => {
@@ -2114,6 +2167,7 @@ fig.append(main, del, num, cap);
   }
 
   // coba beberapa kombinasi; pilih yang benar-benar ada isinya
+  const mapChoiceMemo = new Map();
   async function bestMap(size, gaya){
     const sat = zoomMode === "close" ? [19, 18]
                : zoomMode === "wide" ? [17, 16, 15]
@@ -2124,13 +2178,25 @@ fig.append(main, del, num, cap);
     const coba = gaya === "satelit"
       ? [...sat.map(z => [z, "satelit"]), ...str.slice(0, 2).map(z => [z, "peta"])]
       : [...str.map(z => [z, "peta"]), [18, "satelit"]];
+    // Ingat kombinasi yang berhasil untuk area ini (1 km) agar batch foto
+    // berdekatan tidak mengulang percobaan yang sama dari awal.
+    const memoKey = gaya + ":" + zoomMode + ":" + lat.toFixed(2) + "," + lon.toFixed(2);
+    const memo = mapChoiceMemo.get(memoKey);
+    if (memo){
+      const idx = coba.findIndex(([z, g]) => z === memo[0] && g === memo[1]);
+      if (idx > 0) coba.unshift(coba.splice(idx, 1)[0]);
+    }
     let hasil = null;
     for (const [z, g] of coba){
       const r = await makeMap(size, z, g);
       const batas = g === "peta" ? 8 : 4;          // peta laut boleh nyaris rata
       const layak = r.valid / r.total >= 0.95 && r.skor >= batas;
       if (!hasil || r.skor > hasil.skor) hasil = r;
-      if (layak) return r;
+      if (layak){
+        if (mapChoiceMemo.size > 60) mapChoiceMemo.clear();
+        mapChoiceMemo.set(memoKey, [z, g]);
+        return r;
+      }
     }
     return hasil;
   }
@@ -2158,7 +2224,7 @@ fig.append(main, del, num, cap);
   }
 
   async function renderSingle(){
-    lastB64 = null;
+    lastBlob = null;
     $("err").textContent = "";
     if (!photo) { $("err").textContent = "Choose a photo first."; return; }
     if (lat === null) {
@@ -2282,14 +2348,17 @@ fig.append(main, del, num, cap);
 
     lastCanvas = canvas;
     await applyExif(canvas, when);
+    const madeBlob = lastBlob;
     if (!inBatch){
       $("outcard").style.removeProperty("display");
       $("save").style.display = "block";
       $("saveall").style.display = "none";
-      if (editingIndex == null && lastB64){
+      if (editingIndex == null && madeBlob){
+        revokeBatchOutputURLs();
         batchOutputs = [{
           name: currentPhotoName || "Photo",
-          b64: lastB64,
+          blob: madeBlob,
+          url: URL.createObjectURL(madeBlob),
           itemIndex: photoBatch.length === 1 ? 0 : -1,
           point: { lat, lon },
           date: when.dt,
@@ -2306,7 +2375,7 @@ fig.append(main, del, num, cap);
     }
     $("go").textContent = photoBatch.length > 1 ? `Create ${photoBatch.length} Stamps` : "Create Stamp";
     if (!inBatch) switchTab("results");
-    return lastB64;
+    return madeBlob;
   }
 
   async function loadPhotoBatch(files){
@@ -2314,7 +2383,8 @@ fig.append(main, del, num, cap);
     cameraSingle = false; stampTimeAuto = true;
     selectedBatchIndex = 0;
     batchWhenManual = false;
-    photoBatch = [];
+    revokeBatchOutputURLs();
+    photoBatch = []; batchOutputs = [];
     $("batch-results").replaceChildren();
     $("batch-results").style.display = "none";
     if(files.length>20){$("err").textContent="Please select 20 photos or fewer.";return;}
@@ -2340,6 +2410,7 @@ fig.append(main, del, num, cap);
       renderThumbStrip(photoBatch);
       const first = await decodeForBatch(photoBatch[0].file);
       if (myBatch !== photoSeq) return;
+      if (photoURL && photoURL.indexOf("blob:") === 0) URL.revokeObjectURL(photoURL);
       photo = first.image; photoURL = first.url;
       $("preview").src = first.url;
       $("preview").style.display = "block";
@@ -2387,11 +2458,7 @@ fig.append(main, del, num, cap);
       const raw = atob(b64json);
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
-      const isCameraSingle = photoBatch.length === 1 && photoBatch[0].source === "camera";
-      cameraSingle = isCameraSingle; stampTimeAuto = !isCameraSingle;
-      selectedBatchIndex = 0;
-      batchWhenManual = false;
-        photoBatch = items.map((it, i) => {
+      photoBatch = items.map((it, i) => {
         const gps = gpsValid(it.lat, it.lon) ? {lat:it.lat,lon:it.lon} : null;
         return {
         url: it.url,
@@ -2405,9 +2472,19 @@ fig.append(main, del, num, cap);
         source: it.source || "library",
         gps
       };});
+      const isCameraSingle = photoBatch.length === 1 && photoBatch[0].source === "camera";
+      cameraSingle = isCameraSingle; stampTimeAuto = !isCameraSingle;
+      selectedBatchIndex = 0;
+      batchWhenManual = false;
+      revokeBatchOutputURLs();
+      batchOutputs = [];
+      $("batch-results").replaceChildren();
+      $("batch-results").style.display = "none";
+      updateResultBadge(0);
       if (!photoBatch.length) throw new Error("No readable photos selected.");
       const first = await decodeForBatch(photoBatch[0]);
       if (myBatch !== photoSeq) return;
+      if (photoURL && photoURL.indexOf("blob:") === 0) URL.revokeObjectURL(photoURL);
       photo = first.image; photoURL = first.url;
       $("go").disabled = false;
       currentPhotoName = batchName(photoBatch[0], 0);
@@ -2504,8 +2581,8 @@ fig.append(main, del, num, cap);
     if (!batchOutputs.length) return;
     viewerIndex = ((index % batchOutputs.length) + batchOutputs.length) % batchOutputs.length;
     const out = batchOutputs[viewerIndex];
-    if (!out?.b64) return;
-    $("viewerImg").src = "data:image/jpeg;base64," + out.b64;
+    if (!out || (!out.blob && !out.b64)) return;
+    $("viewerImg").src = out.url || ("data:image/jpeg;base64," + out.b64);
     $("viewerTitle").textContent = out.name || "Stamped photo";
     const bits = [];
     if (out.point && gpsValid(out.point.lat, out.point.lon))
@@ -2521,7 +2598,8 @@ fig.append(main, del, num, cap);
   }
 
   function openViewer(index){
-    if (!batchOutputs[index]?.b64) return;
+    const out = batchOutputs[index];
+    if (!out || (!out.blob && !out.b64)) return;
     viewerIsSource = false;
     showViewerIndex(index);
     $("viewerSave").style.display = "";
@@ -2567,7 +2645,7 @@ fig.append(main, del, num, cap);
       const card = document.createElement("div");
       card.className = "card batch-card";
       const im = document.createElement("img");
-      im.src = "data:image/jpeg;base64," + o.b64;
+      im.src = o.url || ("data:image/jpeg;base64," + o.b64);
       im.alt = o.name || "Stamped photo";
       im.addEventListener("click", () => openViewer(index));
       const label = document.createElement("div");
@@ -2579,7 +2657,7 @@ fig.append(main, del, num, cap);
       save.addEventListener("click", async () => {
         save.disabled = true;
         save.textContent = "Saving…";
-        const ok = await saveBatchImage(o.b64, o.name);
+        const ok = await saveBatchImage(o);
         save.textContent = ok ? "Saved" : "Retry save";
         save.disabled = false;
         setTimeout(() => { save.textContent = "Save photo"; }, 1600);
@@ -2650,20 +2728,24 @@ fig.append(main, del, num, cap);
     }
   }
 
-  function finishEditIfNeeded(b64){
-    if (editingIndex == null) return b64;
+  function finishEditIfNeeded(made){
+    if (editingIndex == null) return made;
     const idx = editingIndex;
     editingIndex = null;
-    if (b64 && batchOutputs[idx]){
+    if (made && batchOutputs[idx]){
+      const prev = batchOutputs[idx];
+      if (prev.url) URL.revokeObjectURL(prev.url);
       const whenNow = parseWhen();
-      batchOutputs[idx] = {
-        ...batchOutputs[idx], b64,
+      const next = {
+        ...prev, blob: made, url: URL.createObjectURL(made),
         point:{ lat, lon },
-        date: whenNow?.dt || batchOutputs[idx].date,
+        date: whenNow?.dt || prev.date,
         size: Number($("skala").value),
         style: $("gaya").value, position: $("posisi").value, zoom: zoomMode,
         coordMode, randomRadius
       };
+      delete next.b64;
+      batchOutputs[idx] = next;
     }
     if (savedBatchItems && savedBatchItems.length){
       photoBatch = savedBatchItems;
@@ -2674,9 +2756,9 @@ fig.append(main, del, num, cap);
     savedBatchItems = null;
     if (batchOutputs.length > 1) renderBatchCards();
     updateResultBadge(batchOutputs.length);
-    if (b64) switchTab("results");
+    if (made) switchTab("results");
     updateActionBar();
-    return b64;
+    return made;
   }
 
   $("viewerSave").addEventListener("click", async () => {
@@ -2684,7 +2766,7 @@ fig.append(main, del, num, cap);
     let ok = false;
     if (!viewerIsSource && viewerIndex != null && batchOutputs[viewerIndex]){
       btn.disabled = true; btn.textContent = "Saving…";
-      ok = await saveBatchImage(batchOutputs[viewerIndex].b64, batchOutputs[viewerIndex].name);
+      ok = await saveBatchImage(batchOutputs[viewerIndex]);
     }
     btn.textContent = ok ? "Saved" : "Retry save";
     btn.disabled = false;
@@ -2750,12 +2832,12 @@ fig.append(main, del, num, cap);
         $("preview").src=loaded.url; $("preview").style.display="block";
       }
       if(photo && !stampSizeManual && editingIndex == null) setStampSize(autoSizeFor(photo, item.source || "library"));
-      const b64 = await renderSingle();
-      return finishEditIfNeeded(b64);
+      const madeBlob = await renderSingle();
+      return finishEditIfNeeded(madeBlob);
     }
     if(photoBatch.length===0){
-      const b64 = await renderSingle();
-      return finishEditIfNeeded(b64);
+      const madeBlob = await renderSingle();
+      return finishEditIfNeeded(madeBlob);
     }
     const sharedPoint = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null;
     const needsSharedPoint = photoBatch.some(item => !gpsValid(item.gps?.lat, item.gps?.lon));
@@ -2823,10 +2905,10 @@ fig.append(main, del, num, cap);
           } else { alamat = batchAlamat; judul = batchJudul; }
           const outDate = parseWhen()?.dt || (item.date ? new Date(item.date) : null);
           const outSize = Number($("skala").value);
-          lastB64=null;
-          const b64=await renderSingle();
-          if(b64) outputs.push({
-            name:batchName(item, i), b64, itemIndex:i,
+          lastBlob=null;
+          const madeBlob=await renderSingle();
+          if(madeBlob) outputs.push({
+            name:batchName(item, i), blob: madeBlob, url: URL.createObjectURL(madeBlob), itemIndex:i,
             point:{...point}, date:outDate, size:outSize,
             source:item.source || "library", coordMode, randomRadius,
             pointSource: pointSourceLabel(item, point, sharedPoint),
@@ -2841,6 +2923,7 @@ fig.append(main, del, num, cap);
           photo=null; photoURL=null;
         }
       }
+      revokeBatchOutputURLs();
       batchOutputs = outputs;
       renderBatchCards();
       $("outimg").style.display="none"; $("save").style.display="none";
@@ -2865,6 +2948,21 @@ fig.append(main, del, num, cap);
       updateActionBar();
     }
   }
+  function revokeBatchOutputURLs(){
+    batchOutputs.forEach(o => {
+      if (o && o.url && o.url.indexOf("blob:") === 0) URL.revokeObjectURL(o.url);
+    });
+  }
+
+  function blobToBase64(blob){
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).split(",")[1] || "");
+      fr.onerror = () => reject(fr.error || new Error("Could not read image"));
+      fr.readAsDataURL(blob);
+    });
+  }
+
   function b64ToBlob(b64){
     const raw = atob(b64);
     const bytes = new Uint8Array(raw.length);
@@ -2872,33 +2970,40 @@ fig.append(main, del, num, cap);
     return new Blob([bytes], { type:"image/jpeg" });
   }
 
-  async function saveBatchImage(b64, name){
+  async function saveBatchImage(out){
     try {
-      const fileName = name || "geostamp.jpg";
-      if (window.AndroidBridge?.saveStart && window.AndroidBridge?.saveChunk && window.AndroidBridge?.saveEnd){
-        const bridge = window.AndroidBridge, CH = 400000;
+      const fileName = out?.name || "geostamp.jpg";
+      const blob = out?.blob || (out?.b64 ? b64ToBlob(out.b64) : null);
+      if (!blob) return false;
+      const B = window.AndroidBridge;
+      const W = window.webkit?.messageHandlers;
+      const chunked = B?.saveStart && B?.saveChunk && B?.saveEnd;
+      const needsBase64 = chunked || B?.saveImage || W?.saveBatchPhoto || W?.savePhoto;
+      // Base64 hanya dibuat saat jembatan native memintanya, bukan disimpan untuk semua hasil.
+      const b64 = needsBase64 ? await blobToBase64(blob) : null;
+      if (chunked){
+        const CH = 400000;
         const done = waitSaved();
-        bridge.saveStart(b64.length);
-        for (let i = 0; i < b64.length; i += CH) bridge.saveChunk(b64.slice(i, i + CH));
-        bridge.saveEnd();
+        B.saveStart(b64.length);
+        for (let i = 0; i < b64.length; i += CH) B.saveChunk(b64.slice(i, i + CH));
+        B.saveEnd();
         return await done;
       }
-      if (window.AndroidBridge?.saveImage){
+      if (B?.saveImage){
         const done = waitSaved();
-        window.AndroidBridge.saveImage(b64);
+        B.saveImage(b64);
         return await done;
       }
-      if (window.webkit?.messageHandlers?.saveBatchPhoto){
+      if (W?.saveBatchPhoto){
         const done = waitSaved();
-        window.webkit.messageHandlers.saveBatchPhoto.postMessage(b64);
+        W.saveBatchPhoto.postMessage(b64);
         return await done;
       }
-      if (window.webkit?.messageHandlers?.savePhoto){
+      if (W?.savePhoto){
         const done = waitSaved();
-        window.webkit.messageHandlers.savePhoto.postMessage(b64);
+        W.savePhoto.postMessage(b64);
         return await done;
       }
-      const blob = b64ToBlob(b64);
       const file = new File([blob], fileName, { type:"image/jpeg" });
       if (navigator.canShare?.({ files:[file] })){
         await navigator.share({ files:[file] });
@@ -2926,7 +3031,7 @@ fig.append(main, del, num, cap);
                      window.webkit?.messageHandlers?.savePhoto;
     if (!isNative && navigator.canShare){
       try {
-        const files = batchOutputs.map(o => new File([b64ToBlob(o.b64)], o.name || "geostamp.jpg", { type:"image/jpeg" }));
+        const files = batchOutputs.map(o => new File([o.blob || b64ToBlob(o.b64)], o.name || "geostamp.jpg", { type:"image/jpeg" }));
         if (navigator.canShare({ files })){
           await navigator.share({ files });
           const info = $("exifinfo");
@@ -2944,7 +3049,7 @@ fig.append(main, del, num, cap);
     let ok = 0;
     for (let i = 0; i < batchOutputs.length; i++){
       btn.textContent = `Saving ${i + 1}/${batchOutputs.length}…`;
-      if (await saveBatchImage(batchOutputs[i].b64, batchOutputs[i].name)) ok++;
+      if (await saveBatchImage(batchOutputs[i])) ok++;
     }
     btn.disabled = false;
     btn.textContent = "Save all photos";
@@ -2974,19 +3079,9 @@ fig.append(main, del, num, cap);
               final = new Blob([withExif], { type:"image/jpeg" });
             }
           } catch (e) { console.warn("exif gagal", e); }
+          lastBlob = final;
           if (outURL) URL.revokeObjectURL(outURL);
           outURL = URL.createObjectURL(final);
-          try {
-            const fr = new FileReader();
-            lastB64 = await new Promise(res => {
-              fr.onload = () => res(String(fr.result).split(",")[1] || null);
-              fr.onerror = () => res(null);
-              fr.readAsDataURL(final);
-            });
-          } catch (e) { lastB64 = null; }
-          try {
-            lastFile = new File([final], "stempel-" + Date.now() + ".jpg", { type:"image/jpeg" });
-          } catch (e) { lastFile = null; }
           const out = $("outimg");
           out.src = outURL;
           out.style.display = "block";
@@ -2995,7 +3090,7 @@ fig.append(main, del, num, cap);
           info.style.display = "block";
           info.textContent = "EXIF: lat " + fmt(lat) + ", long " + fmt(lon) +
             ", " + dateTime + " (" + (window.ExifWriter ? "+07:00" : "no time zone") + ")";
-          resolve();
+          resolve(final);
         }).catch(() => resolve());
       }, "image/jpeg", 0.92);
     });
@@ -3018,15 +3113,16 @@ fig.append(main, del, num, cap);
     // karena binder tidak tahan string multi-MB sekaligus
     if (window.AndroidBridge && window.AndroidBridge.saveImage){
       try {
-        if (!lastB64) throw new Error("no image");
+        if (!lastBlob) throw new Error("no image");
         const B = window.AndroidBridge;
+        const b64 = await blobToBase64(lastBlob);
         if (B.saveStart && B.saveChunk && B.saveEnd){
           const CH = 400000;
-          B.saveStart(lastB64.length);
-          for (let i = 0; i < lastB64.length; i += CH) B.saveChunk(lastB64.slice(i, i + CH));
+          B.saveStart(b64.length);
+          for (let i = 0; i < b64.length; i += CH) B.saveChunk(b64.slice(i, i + CH));
           B.saveEnd();
         } else {
-          B.saveImage(lastB64);
+          B.saveImage(b64);
         }
         const info = $("exifinfo");
         info.style.display = "block";
@@ -3037,8 +3133,8 @@ fig.append(main, del, num, cap);
     // di dalam aplikasi iOS: kirim ke penyimpanan galeri lewat jembatan bawaan
     if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.savePhoto){
       try {
-        if (!lastB64) throw new Error("no image");
-        window.webkit.messageHandlers.savePhoto.postMessage(lastB64);
+        if (!lastBlob) throw new Error("no image");
+        window.webkit.messageHandlers.savePhoto.postMessage(await blobToBase64(lastBlob));
         const info = $("exifinfo");
         info.style.display = "block";
         info.textContent = "Saved to Photos";
@@ -3046,8 +3142,9 @@ fig.append(main, del, num, cap);
       } catch (e) {}
     }
     // iOS: menu Bagikan punya pilihan "Simpan Gambar" yang langsung masuk ke Foto
-    if (lastFile && navigator.canShare && navigator.canShare({ files:[lastFile] })) {
-      try { await navigator.share({ files:[lastFile] }); return; } catch (e) { /* dibatalkan */ }
+    const file = lastBlob ? new File([lastBlob], "stempel-" + Date.now() + ".jpg", { type:"image/jpeg" }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file] }); return; } catch (e) { /* dibatalkan */ }
     }
     const a = document.createElement("a");
     a.href = outURL;

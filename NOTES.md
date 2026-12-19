@@ -676,3 +676,34 @@ English again, `selectBatchItem` revokes the previous photo object URL and no
 longer lets a stale selection hide the newer one's loading state, and the single
 photo point-source label no longer claims "map point + ±25m scatter" for a photo's
 own GPS. Version 1.13.16. Rollback: `git revert` this commit.
+
+**19-12-2026, hasil batch jadi Blob, cache alamat/tile, tombol Save all, kamera native (1.13.17).**
+Batch 2 of the review. (a) Fixes the 1.13.16 follow-up: the Android camera flag was
+read before `photoBatch` was replaced, so `source === "camera"` single photos still
+showed batch controls. The check now runs after the batch is populated, and a headless
+test with `geostampSetSingleUrl(..., "camera")` confirms the simple layout and
+`Create Stamps` hidden batch fields. (b) Batch results are no longer kept as base64
+strings plus data URLs: each output now holds a `Blob` and one object URL, and base64
+is only produced on demand inside `saveBatchImage` for the Android/iOS native bridges.
+Old URLs are revoked when a selection, batch, output or edit is replaced (single
+render, batch render, `finishEditIfNeeded`, `clearAll`, `loadPhoto`, `loadPhotoBatch`,
+`geostampSetPhotoUrl`, `geostampSetBatch`). Verified 2-photo batch renders both images
+as `blob:` URLs, opens the viewer, edits the first card (new blob URL, second card URL
+untouched), and still reloads the card images. `renderSingle` also keeps a lazy single
+`lastBlob` for the single-result Save/share path. (c) `#saveall` had `display:none
+!important`, so the explicit Save all button under batch cards could never appear even
+though JS toggled it; removed `!important` so results-tab card saving shows it (the
+fixed action bar still has its Save all button too). Verified computed display `block`
+and non-zero size in a 2-photo batch. (d) Network: `reverse()` now has an in-memory
+address cache for points within ~150 m (max 120 entries) and skips Nominatim while
+offline; a 3-photo GPS batch near two areas made 3 lookups before (initial + 3) and now
+only 1 extra lookup after the initial seed (verified `delta === 1`). `cacheTiles` now
+caches only the zoom levels of the active `Zoom` mode (Close 19+18, Wide 17+16+15, Auto
+19+18+17), skips `saveData`, fetches four tiles in parallel, and trims Cache Storage to
+600 tiles (oldest first). `loadTile` timeout is 4.5 s and no longer retries on timeout;
+it retries only fast network errors, and `bestMap` remembers the successful
+zoom/basemap combo per 1 km area (so batches over the same area skip failed combos).
+Headless tile-route test confirms cache entries for zooms 19, 18 and 17 and all map
+renders still succeed without JS errors. (e) Also fixed duplicate error path cleanup
+unrelated to save: unchanged behavior. Version 1.13.17, service worker cache
+`geostamp-v73`. Rollback: `git revert` this commit.
