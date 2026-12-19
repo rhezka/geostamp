@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.15">
+<meta name="app-version" content="1.13.16">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -307,7 +307,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.15</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.16</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -470,9 +470,14 @@
 
   function dms(v) {
     v = Math.abs(v);
-    const d = Math.floor(v);
-    const m = Math.floor((v - d) * 60);
-    const s = ((v - d) * 60 - m) * 60;
+    let d = Math.floor(v);
+    // Bulatkan ke 4 desimal detik lebih dulu, lalu bawa kelebihan 60 detik/detik
+    // ke menit/derajat supaya tidak pernah menulis 600000/10000 (= 60 detik).
+    let totalSec = Math.round((v - d) * 3600 * 10000) / 10000;
+    let m = Math.floor(totalSec / 60);
+    let s = totalSec - m * 60;
+    if (s >= 60) { s -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
     return [[d, 1], [m, 1], [Math.round(s * 10000), 10000]];
   }
 
@@ -990,6 +995,7 @@ fig.append(main, del, num, cap);
     try {
       const loaded = await decodeForBatch(item.file || item);
       if (mySelect !== photoSeq) return false;
+      if (photoURL && photoURL !== loaded.url) URL.revokeObjectURL(photoURL);
       photo = loaded.image; photoURL = loaded.url;
       currentPhotoName = batchName(item, index);
       $("preview").src = loaded.url;
@@ -1003,9 +1009,11 @@ fig.append(main, del, num, cap);
       if (mySelect === photoSeq) $("err").textContent = e.message || "Could not load selected photo.";
       return false;
     } finally {
-      $("loading").style.display = "none";
-      $("go").disabled = false;
-      updateActionBar();
+      if (mySelect === photoSeq){
+        $("loading").style.display = "none";
+        $("go").disabled = false;
+        updateActionBar();
+      }
     }
   }
 
@@ -1318,11 +1326,11 @@ fig.append(main, del, num, cap);
 
     timer = setTimeout(() => {
       const my = ++seq;
-      box.innerHTML = "<div><span>mencari…</span></div>"; box.style.display = "block";
+      box.innerHTML = "<div><span>Searching…</span></div>"; box.style.display = "block";
       fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=id&countrycodes=id&q=" + encodeURIComponent(q))
         .then(r => r.json()).then(list => {
           if (my !== seq) return;
-          if (!list.length) { box.innerHTML = "<div><span>tidak ditemukan</span></div>"; return; }
+          if (!list.length) { box.innerHTML = "<div><span>No results found</span></div>"; return; }
           box.innerHTML = "";
           list.forEach(it => {
             const nama = it.name || it.display_name.split(",")[0];
@@ -1338,7 +1346,7 @@ fig.append(main, del, num, cap);
             };
             box.appendChild(row);
           });
-        }).catch(() => { box.innerHTML = "<div><span>pencarian gagal</span></div>"; });
+        }).catch(() => { box.innerHTML = "<div><span>Search failed</span></div>"; });
     }, 450);
   });
   document.addEventListener("click", e => { if (!e.target.closest(".searchwrap")) $("hasil").style.display = "none"; });
@@ -1361,6 +1369,7 @@ fig.append(main, del, num, cap);
 
   function loadPhoto(f, dariKamera){
     if (!f) return;
+    cameraSingle = !!dariKamera; stampTimeAuto = !dariKamera; batchWhenManual = false;
     photoBatch = []; batchOutputs = [];
     $("saveall").style.display = "none";
     clearThumbStrip();
@@ -1745,10 +1754,12 @@ fig.append(main, del, num, cap);
   function updateNet(){
     const el = $("netstat");
     if (navigator.onLine === false){
-      el.textContent = "● Offline — maps need internet; coordinates and time still work";
+      el.textContent = "● Offline";
+      el.title = "Maps need internet; coordinates and time still work";
       el.style.color = "#ff9d9d";
     } else {
       el.textContent = "● Online";
+      el.title = "";
       el.style.color = "#7fd08a";
     }
   }
@@ -2284,7 +2295,9 @@ fig.append(main, del, num, cap);
           date: when.dt,
           size: Number($("skala").value),
           source: photoBatch[0]?.source || "library",
-          pointSource: coordMode === "photo" ? "Photo GPS" : (randomRadius > 0 ? `map point + ±${randomRadius}m scatter` : "map point"),
+          pointSource: (photoBatch[0]?.gps && gpsValid(photoBatch[0].gps.lat, photoBatch[0].gps.lon) &&
+            Math.abs(photoBatch[0].gps.lat - lat) < 1e-9 && Math.abs(photoBatch[0].gps.lon - lon) < 1e-9)
+            ? "Photo GPS" : "map point",
           coordMode, randomRadius,
           style: gaya, position: posisi, zoom: zoomMode
         }];
@@ -2374,6 +2387,8 @@ fig.append(main, del, num, cap);
       const raw = atob(b64json);
       const bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
       const items = JSON.parse(new TextDecoder().decode(bytes));
+      const isCameraSingle = photoBatch.length === 1 && photoBatch[0].source === "camera";
+      cameraSingle = isCameraSingle; stampTimeAuto = !isCameraSingle;
       selectedBatchIndex = 0;
       batchWhenManual = false;
         photoBatch = items.map((it, i) => {
@@ -2592,6 +2607,7 @@ fig.append(main, del, num, cap);
       if (item){
         photoBatch = [item];
         const loaded = await decodeForBatch(item.file || item);
+        if (photoURL) URL.revokeObjectURL(photoURL);
         photo = loaded.image; photoURL = loaded.url;
         $("preview").src = loaded.url;
         $("preview").style.display = "block";
@@ -2722,9 +2738,15 @@ fig.append(main, del, num, cap);
     if(photoBatch.length===1){
       const item=photoBatch[0];
       if(item.date && editingIndex == null && !batchWhenManual)setWhen(item.date);
-      if(item.gps && (coordMode === "photo" || editingIndex == null)){lat=item.gps.lat;lon=item.gps.lon;}
-      if(!photo && item.url){
-        const loaded=await decodeForBatch(item); photo=loaded.image; photoURL=loaded.url;
+      // Titik foto hanya dipakai sebagai cadangan bila belum ada titik valid;
+      // titik yang sudah dipilih pengguna (peta, ketik, cari, geser marker) tidak boleh ditimpa.
+      if(item.gps && editingIndex == null && !(Number.isFinite(lat) && Number.isFinite(lon))){
+        lat=item.gps.lat; lon=item.gps.lon;
+      }
+      if (!photo && item.url){
+        const loaded=await decodeForBatch(item);
+        if (photoURL) URL.revokeObjectURL(photoURL);
+        photo=loaded.image; photoURL=loaded.url;
         $("preview").src=loaded.url; $("preview").style.display="block";
       }
       if(photo && !stampSizeManual && editingIndex == null) setStampSize(autoSizeFor(photo, item.source || "library"));

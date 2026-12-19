@@ -4,9 +4,14 @@
 
   function dms(v) {
     v = Math.abs(v);
-    const d = Math.floor(v);
-    const m = Math.floor((v - d) * 60);
-    const s = ((v - d) * 60 - m) * 60;
+    let d = Math.floor(v);
+    // Bulatkan ke 4 desimal detik lebih dulu, lalu bawa kelebihan 60 detik/detik
+    // ke menit/derajat supaya tidak pernah menulis 600000/10000 (= 60 detik).
+    let totalSec = Math.round((v - d) * 3600 * 10000) / 10000;
+    let m = Math.floor(totalSec / 60);
+    let s = totalSec - m * 60;
+    if (s >= 60) { s -= 60; m += 1; }
+    if (m >= 60) { m -= 60; d += 1; }
     return [[d, 1], [m, 1], [Math.round(s * 10000), 10000]];
   }
 

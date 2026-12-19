@@ -650,3 +650,29 @@ minutes), no save date/time leaked. Exactly one date and one time
 input exist in Create and no Indonesian UI labels remain. "Edit this
 photo" on result 2, set to 16 Dec 09.30 with no events, changed only
 that result to 2026:12:16 09:30. Stamp font size rules unchanged.
+
+**19-12-2026, single-photo point, camera mode, offline pill, EXIF carry (1.13.16).**
+Code review turned up four verified defects. (1) A single gallery photo chosen in
+the native apps (or a batch whittled down to one) ignored the point the owner set:
+`render()` overwrote `lat`/`lon` with `item.gps` whenever `coordMode === "photo"`
+or not editing, and `coordMode` can never be `"photo"` since that selector was
+removed in 1.13.7. Now the photo's own GPS is only a fallback when no valid point
+exists, so map taps, typed coordinates, search, and marker drags stick. Verified
+headless: photo at -0.1/109.4, changed to -1.234567/110.123456, result EXIF reads
+-1.234567/110.123456. (2) Simplified camera mode only applied to the iOS native
+camera: `loadPhoto(f, true)` never set `cameraSingle`, and Android camera photos
+arrive through `geostampSetBatch` which always reset it to false. Now both paths
+detect `source === "camera"` (single), hiding batch controls and the auto-time
+choice; verified headless that the web camera shows "2. Time" with no batch heading
+or auto time. (3) The offline pill carried a 335 px sentence inside a nowrap flex
+item, collapsing the brand to 0-11 px at 390/360/320 px and overflowing at 320.
+It now reads "● Offline" with the explanation in the tooltip; brand is 150 px wide
+at all three widths and no horizontal overflow. (4) The EXIF writer could round
+seconds to 600000/10000 (60 seconds) on coordinates ending near :59.99999; it now
+rounds to 4 decimals and carries 60s/60m up. Verified 0 overflow across the samples
+and inline writer still byte-identical to tools/exif-writer.js. Also left-over
+Indonesian search messages ("mencari…", "tidak ditemukan", "pencarian gagal") are
+English again, `selectBatchItem` revokes the previous photo object URL and no
+longer lets a stale selection hide the newer one's loading state, and the single
+photo point-source label no longer claims "map point + ±25m scatter" for a photo's
+own GPS. Version 1.13.16. Rollback: `git revert` this commit.
