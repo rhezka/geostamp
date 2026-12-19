@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-32.png">
@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="GeoStamp">
-<meta name="app-version" content="1.13.17">
+<meta name="app-version" content="1.13.18">
 <meta name="description" content="Stamp photos with map, address, coordinates and time.">
 <title>GeoStamp</title>
 <link rel="stylesheet" href="leaflet/leaflet.css">
@@ -307,7 +307,7 @@
       <img src="icon-180.png" alt="">
       <div class="titles">
         <h1>GeoStamp</h1>
-        <div class="by">by rhezka · v<span id="ver">1.13.17</span></div>
+        <div class="by">by rhezka · v<span id="ver">1.13.18</span></div>
       </div>
     </div>
     <div id="netstat" class="netstat">●</div>
@@ -897,7 +897,7 @@
       const main = document.createElement("button");
       main.type = "button";
       main.className = "thumb-main";
-      main.setAttribute("aria-label", "Select " + batchName(item, i));
+      main.setAttribute("aria-label", "Preview " + batchName(item, i));
       const img = document.createElement("img");
       img.alt = batchName(item, i);
       img.src = src;
@@ -3099,7 +3099,6 @@ fig.append(main, del, num, cap);
   $("go").addEventListener("click", () => {
     if (activeTab === "results"){ saveAllBatch(); return; }
     render().catch(e => {
-      console.error(e);
       console.error(e);
       $("err").textContent = "Could not create the stamp. " + (e && e.message ? e.message : "Try again.");
       updateActionBar();

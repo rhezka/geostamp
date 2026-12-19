@@ -31,9 +31,11 @@ import java.util.TimeZone
 
 private class PhotoPathHandler(private val cacheDir: File) : WebViewAssetLoader.PathHandler {
     override fun handle(path: String): WebResourceResponse? {
-        // Restrict the URI to a plain cache filename; do not permit path traversal.
+        // Restrict the URI to the app's own converted JPEG cache files; do not
+        // permit path traversal or expose source-*.tmp intermediates.
         val name = path.substringAfterLast('/')
-        if (name.isBlank() || name != path || name.contains("..")) return null
+        if (name.isBlank() || name != path || name.contains("..") ||
+            !name.startsWith("picked-") || !name.endsWith(".jpg")) return null
         val file = File(cacheDir, name)
         if (!file.isFile) return null
         return try {
@@ -169,6 +171,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         }
         // Process sequentially off the UI thread; each output file has a unique name.
         Thread {
+            bersihkanCache()
             val picked = uris.map { prepare(it) }
             runOnUiThread {
                 fileCallback?.onReceiveValue(null) // native batch handoff, do not also trigger HTML input
@@ -234,7 +237,10 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 if (temp.length() > 0) { copied = true; break }
             } catch (e: Exception) { /* try the next candidate */ }
         }
-        if (!copied) return Picked(null, null, null, null)
+        if (!copied) {
+            temp.delete()
+            return Picked(null, null, null, null)
+        }
 
         try {
             val exif = ExifInterface(temp.absolutePath)
@@ -316,48 +322,64 @@ class MainActivity : androidx.activity.ComponentActivity() {
             val bitmap = BitmapFactory.decodeFile(temp.absolutePath, opts)
                 ?: return Picked(null, lat, lon, millis)
 
-            val rotation = try {
-                when (ExifInterface(temp.absolutePath)
-                    .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                    else -> 0f
-                }
-            } catch (e: Exception) { 0f }
-
-            val fixed = if (rotation != 0f) {
-                val m = Matrix().apply { postRotate(rotation) }
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
-            } else bitmap
-
-            val out = File(cacheDir, "picked-$id.jpg")
-            out.outputStream().use { fixed.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-            // Preserve each input photo's EXIF after conversion, so batch rendering can
-            // read a distinct capture time from each temporary JPEG.
+            var fixed: Bitmap? = null
             try {
-                val outExif = ExifInterface(out.absolutePath)
-                if (lat != null && lon != null) outExif.setLatLong(lat!!, lon!!)
-                if (exifDate != null) {
-                    outExif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDate)
-                    outExif.setAttribute(ExifInterface.TAG_DATETIME, exifDate)
-                    exifOffset?.let { outExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, it) }
-                }
-                outExif.saveAttributes()
-            } catch (e: Exception) { }
-            Picked(out, lat, lon, millis)
+                val rotation = try {
+                    when (ExifInterface(temp.absolutePath)
+                        .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } catch (e: Exception) { 0f }
+
+                val processed = if (rotation != 0f) {
+                    val m = Matrix().apply { postRotate(rotation) }
+                    Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
+                } else bitmap
+                fixed = processed
+
+                val out = File(cacheDir, "picked-$id.jpg")
+                out.outputStream().use { processed.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                // Preserve each input photo's EXIF after conversion, so batch rendering can
+                // read a distinct capture time from each temporary JPEG.
+                try {
+                    val outExif = ExifInterface(out.absolutePath)
+                    if (lat != null && lon != null) outExif.setLatLong(lat!!, lon!!)
+                    if (exifDate != null) {
+                        outExif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDate)
+                        outExif.setAttribute(ExifInterface.TAG_DATETIME, exifDate)
+                        exifOffset?.let { outExif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, it) }
+                    }
+                    outExif.saveAttributes()
+                } catch (e: Exception) { }
+                Picked(out, lat, lon, millis)
+            } finally {
+                // Daur ulang bitmap segera; jangan tunggu GC saat foto batch berikutnya.
+                val hasil = fixed
+                if (hasil != null && hasil !== bitmap) hasil.recycle()
+                bitmap.recycle()
+            }
         } catch (e: Exception) {
             Picked(null, lat, lon, millis)
+        } finally {
+            temp.delete()
         }
     }
 
-    private fun kirimMeta(lat: Double?, lon: Double?, millis: Long?) {
-        val la = lat?.toString() ?: "null"
-        val lo = lon?.toString() ?: "null"
-        val ms = millis?.toString() ?: "null"
-        web.post {
-            web.evaluateJavascript("window.geostampApplyExif($la, $lo, $ms)", null)
-        }
+    /** Bersihkan berkas sementara hasil pilihan foto yang sudah lebih dari 1 hari. */
+    private fun bersihkanCache() {
+        val batas = System.currentTimeMillis() - 24 * 3600 * 1000L
+        try {
+            cacheDir.listFiles()?.forEach { f ->
+                val nama = f.name
+                if ((nama.startsWith("picked-") || nama.startsWith("source-")) &&
+                    f.lastModified() < batas) {
+                    f.delete()
+                }
+            }
+        } catch (_: Exception) { }
     }
 
     private fun newImageUri(): Uri? {

@@ -57,6 +57,7 @@ struct ContentView: UIViewRepresentable {
         var activePort: UInt16 = 0
         weak var webView: WKWebView?
         let ports: [UInt16] = [18923, 18924, 18925]
+        private let photoQueue = DispatchQueue(label: "geostamp.photos", qos: .userInitiated)
 
         func startApp(web: WKWebView, webDir: URL) {
             self.webDir = webDir
@@ -77,7 +78,7 @@ struct ContentView: UIViewRepresentable {
             let server = LocalServer(root: dir)
             self.server = server
             server.start(port: port)
-            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.17") {
+            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.18") {
                 web.load(URLRequest(url: url))
             }
         }
@@ -300,7 +301,7 @@ struct ContentView: UIViewRepresentable {
             guard let items = try? FileManager.default.contentsOfDirectory(
                 at: tmp, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
             let batas = Date().addingTimeInterval(-3600)
-            for f in items where f.lastPathComponent.hasPrefix("geostamp-") {
+            for f in items where f.lastPathComponent.hasPrefix("geostamp-") || f.lastPathComponent.hasPrefix("stage-") {
                 let t = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?
                     .contentModificationDate ?? Date()
                 if t < batas { try? FileManager.default.removeItem(at: f) }
@@ -372,34 +373,46 @@ struct ContentView: UIViewRepresentable {
                 // nil bila izin galeri tidak diberikan.
                 let meta = assetMeta(result.assetIdentifier)
                 result.itemProvider.loadFileRepresentation(forTypeIdentifier: "public.image") { [weak self] url, _ in
-                    defer { group.leave() }
-                    guard let self = self, let url = url,
-                          let data = try? Data(contentsOf: url),
-                          let picked = self.prepareData(data) else { return }
-                    let name = "geostamp-batch-\(UUID().uuidString).jpg"
-                    let file = temp.appendingPathComponent(name)
-                    guard (try? picked.0.write(to: file)) != nil else { return }
-                    // PHAsset sumber utama, GPS dari berkas jadi cadangan.
-                    let lat = meta.0 ?? picked.1
-                    let lon = meta.1 ?? picked.2
-                    // Tanggal simpan galeri (creationDate) BUKAN tanggal foto
-                    // untuk foto tanpa GPS dan tanpa EXIF, misalnya kiriman
-                    // WhatsApp: itu hanya tanggal foto disimpan ke galeri.
-                    // Ia dikirim terpisah sebagai savedMillis untuk isian
-                    // awal panel saja, tidak boleh mengalahkan tanggal dan
-                    // jam yang diatur pengguna. millis hanya diisi bila foto
-                    // memang punya GPS atau tanggal EXIF asli.
-                    // creationDate galeri (meta.2) TIDAK PERNAH jadi millis:
-                    // untuk foto WhatsApp itu tanggal simpan, bukan tanggal
-                    // foto. millis hanya tanggal EXIF asli dari berkas.
-                    let millis: Double? = picked.3
-                    payloads[idx] = ["name": url.lastPathComponent,
-                                     "source": "library",
-                                     "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
-                                     "lat": lat as Any? ?? NSNull(),
-                                     "lon": lon as Any? ?? NSNull(),
-                                     "millis": millis as Any? ?? NSNull(),
-                                     "savedMillis": meta.2 as Any? ?? NSNull()]
+                    guard let self = self, let url = url else { group.leave(); return }
+                    let ext = url.pathExtension.isEmpty ? "img" : url.pathExtension
+                    let work = temp.appendingPathComponent("stage-\(UUID().uuidString).\(ext)")
+                    let originalName = url.lastPathComponent
+                    do { try FileManager.default.copyItem(at: url, to: work) }
+                    catch { group.leave(); return }
+                    // Satu foto didekode pada satu waktu (queue serial): menghindari
+                    // puncak memori 10 foto sekaligus selama batch diproses.
+                    self.photoQueue.async {
+                        defer {
+                            try? FileManager.default.removeItem(at: work)
+                            group.leave()
+                        }
+                        guard let data = try? Data(contentsOf: work),
+                              let picked = self.prepareData(data) else { return }
+                        let name = "geostamp-batch-\(UUID().uuidString).jpg"
+                        let file = temp.appendingPathComponent(name)
+                        guard (try? picked.0.write(to: file)) != nil else { return }
+                        // PHAsset sumber utama, GPS dari berkas jadi cadangan.
+                        let lat = meta.0 ?? picked.1
+                        let lon = meta.1 ?? picked.2
+                        // Tanggal simpan galeri (creationDate) BUKAN tanggal foto
+                        // untuk foto tanpa GPS dan tanpa EXIF, misalnya kiriman
+                        // WhatsApp: itu hanya tanggal foto disimpan ke galeri.
+                        // Ia dikirim terpisah sebagai savedMillis untuk isian
+                        // awal panel saja, tidak boleh mengalahkan tanggal dan
+                        // jam yang diatur pengguna. millis hanya diisi bila foto
+                        // memang punya GPS atau tanggal EXIF asli.
+                        // creationDate galeri (meta.2) TIDAK PERNAH jadi millis:
+                        // untuk foto WhatsApp itu tanggal simpan, bukan tanggal
+                        // foto. millis hanya tanggal EXIF asli dari berkas.
+                        let millis: Double? = picked.3
+                        payloads[idx] = ["name": originalName,
+                                         "source": "library",
+                                         "url": "http://127.0.0.1:\(self.activePort)/__photo/\(name)",
+                                         "lat": lat as Any? ?? NSNull(),
+                                         "lon": lon as Any? ?? NSNull(),
+                                         "millis": millis as Any? ?? NSNull(),
+                                         "savedMillis": meta.2 as Any? ?? NSNull()]
+                    }
                 }
             }
             group.notify(queue: .main) {
@@ -414,9 +427,10 @@ struct ContentView: UIViewRepresentable {
         private func prepareData(_ data: Data) -> (Data, Double?, Double?, Double?)? {
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".photo")
             do { try data.write(to: tmp) } catch { return nil }
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            guard let src = CGImageSourceCreateWithURL(tmp as CFURL, nil) else { return nil }
             var lat: Double?, lon: Double?, millis: Double?
-            if let exif = try? CGImageSourceCreateWithURL(tmp as CFURL, nil),
-               let props = CGImageSourceCopyPropertiesAtIndex(exif, 0, nil) as? [CFString: Any] {
+            if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any] {
                 if let gps = props[kCGImagePropertyGPSDictionary] as? [CFString: Any],
                    let la = (gps[kCGImagePropertyGPSLatitude] as? NSNumber)?.doubleValue,
                    let lo = (gps[kCGImagePropertyGPSLongitude] as? NSNumber)?.doubleValue {
@@ -429,12 +443,20 @@ struct ContentView: UIViewRepresentable {
                     millis = f.date(from: dt).map { $0.timeIntervalSince1970 * 1000 }
                 }
             }
-            guard let src = CGImageSourceCreateWithURL(tmp as CFURL, nil),
-                  let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+            // Dekode sekaligus perkecil ke sisi terpanjang 3000 px dan ikuti
+            // orientasi EXIF; foto resolusi penuh tidak perlu ditahan di memori.
+            let opsi: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 3000,
+                kCGImageSourceShouldCacheImmediately: true
+            ]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opsi as CFDictionary)
+                    ?? CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
             let out = NSMutableData()
             guard let dest = CGImageDestinationCreateWithData(out, "public.jpeg" as CFString, 1, nil) else { return nil }
             CGImageDestinationAddImage(dest, cg, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
-            CGImageDestinationFinalize(dest)
+            guard CGImageDestinationFinalize(dest) else { return nil }
             return (out as Data, lat, lon, millis)
         }
 
@@ -504,7 +526,11 @@ final class LocalServer {
     func start(port: UInt16) {
         stop()
         do {
-            let listener = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: port)!)
+            // Hanya dengar di loopback: port lokal tidak boleh terbuka ke Wi-Fi/LAN.
+            let params = NWParameters.tcp
+            params.requiredLocalEndpoint = NWEndpoint.hostPort(
+                host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
+            let listener = try NWListener(using: params)
             self.listener = listener
             listener.newConnectionHandler = { [weak self] conn in
                 guard let self = self else { return }
@@ -543,6 +569,12 @@ final class LocalServer {
 
         if path.hasPrefix("/__photo/") {
             let name = String(path.dropFirst("/__photo/".count))
+            let aman = name.hasPrefix("geostamp-") && name.hasSuffix(".jpg") &&
+                !name.contains("/") && !name.contains("\\") && !name.contains("..")
+            guard aman else {
+                send(conn: conn, status: "403 Forbidden", body: Data("forbidden".utf8), type: "text/plain")
+                return
+            }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent(name)
             if let body = try? Data(contentsOf: file) {
                 send(conn: conn, status: "200 OK", body: body, type: "image/jpeg")

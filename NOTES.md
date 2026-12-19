@@ -704,6 +704,36 @@ caches only the zoom levels of the active `Zoom` mode (Close 19+18, Wide 17+16+1
 it retries only fast network errors, and `bestMap` remembers the successful
 zoom/basemap combo per 1 km area (so batches over the same area skip failed combos).
 Headless tile-route test confirms cache entries for zooms 19, 18 and 17 and all map
-renders still succeed without JS errors. (e) Also fixed duplicate error path cleanup
-unrelated to save: unchanged behavior. Version 1.13.17, service worker cache
+renders still succeed without JS errors. Version 1.13.17, service worker cache
 `geostamp-v73`. Rollback: `git revert` this commit.
+
+
+**19-12-2026, hardening iOS/Android, versi seragam, uji smoke Playwright (1.13.18).**
+Batch 3 closes the review's safety and process gaps. (a) iOS `LocalServer` now binds
+`NWListener` only to loopback via `NWParameters.requiredLocalEndpoint =
+127.0.0.1:<port>` (previously all interfaces on 18923-18925), and `/__photo/` only
+serves `geostamp-*.jpg` names with no slash, backslash or `..` (403 otherwise).
+Photos picked from PHPicker are staged as `stage-*` files, decoded one at a time on a
+serial `photoQueue` and downscaled/rotated by ImageIO to max 3000 px
+(`CGImageSourceCreateThumbnailAtIndex`) instead of loading each full-resolution
+bitmap; the intermediate `.photo` temp file is removed, stale `stage-*` cleaned, and
+`CGImageDestinationFinalize` is checked. (b) Android `prepare()` now recycles both the
+decoded bitmap and the rotated copy in `finally`, deletes the `source-*.tmp` copy
+after use, restricts `PhotoPathHandler` to `picked-*.jpg`, removes unused `kirimMeta`,
+and clears `picked-*`/`source-*` cache files older than a day. (c) Web accessibility
+cleanup: removed `maximum-scale=1` so pinch-zoom works again, thumbnail button
+aria-label now says "Preview <name>" (it opens the preview window, not a selector),
+and deleted a duplicated `console.error`. (d) Version now has one source (`VERSION`)
+checked by `tools/check-version.sh` against `index.html` meta+header, Swift `?v=`,
+`app/project.yml` `MARKETING_VERSION` and Android `versionName`; both native workflows
+run that check after checkout, and their path filters now include `sw.js` and the
+check script. Aligned stale native versions: iOS project 1.13.18 (build 72), Android
+versionName 1.13.18 / versionCode 72. (e) Added `tests/smoke.js` (Playwright headless,
+local server, fake PNG tiles, fake Nominatim JSON, service worker blocked so network
+is deterministic): checks version display, offline pill at 390/360/320 px, web camera
+simple mode + EXIF, native camera simple layout, user-chosen coordinates surviving in
+single gallery/camera renders, 2-photo batch blob URLs + Save all + viewer + edit
+replacement, and 3-photo GPS batch address cache + 75-tile cache. `.github/workflows/
+tests.yml` runs it on pushes/PRs touching web/tests files. Local run: all checks passed
+(`node tests/smoke.js`). Version 1.13.18, service worker cache `geostamp-v74`.
+Rollback: `git revert` this commit.

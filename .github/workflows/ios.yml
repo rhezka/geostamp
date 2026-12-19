@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - "index.html"
+      - "sw.js"
       - "VERSION"
+      - "tools/check-version.sh"
       - "app/**"
       - "leaflet/**"
       - ".github/workflows/ios.yml"
@@ -16,6 +18,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Periksa versi
+        run: sh tools/check-version.sh
 
       - name: Bundle web assets
         run: |

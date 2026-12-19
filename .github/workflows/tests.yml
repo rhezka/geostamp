@@ -1,0 +1,45 @@
+name: smoke-test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "VERSION"
+      - "contoh-foto-uji.jpg"
+      - "tests/**"
+      - "tools/check-version.sh"
+      - ".github/workflows/tests.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - "sw.js"
+      - "VERSION"
+      - "contoh-foto-uji.jpg"
+      - "tests/**"
+      - "tools/check-version.sh"
+      - ".github/workflows/tests.yml"
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Periksa versi
+        run: sh tools/check-version.sh
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pasang Playwright Chromium
+        run: |
+          npm init -y >/dev/null 2>&1
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Jalankan uji smoke
+        run: node tests/smoke.js
