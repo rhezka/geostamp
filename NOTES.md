@@ -746,4 +746,5 @@ untuk disebut rilis mayor. `VERSION`, meta/header web, query Swift, `MARKETING_V
 iOS, `versionName` Android kini `2.0.0`; build number iOS/Android 73, service worker
 cache `geostamp-v75`. Sudah diuji otomatis lewat `node tests/smoke.js` dan
 `sh tools/check-version.sh`; uji manual di perangkat asli belum dilakukan.
+CI untuk commit 0e89235 (`smoke-test`, `build-apk`, `build-ipa`, `pages-build-deployment`) semuanya lulus.
 Rollback: `git revert` commit ini.
