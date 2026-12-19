@@ -736,4 +736,6 @@ single gallery/camera renders, 2-photo batch blob URLs + Save all + viewer + edi
 replacement, and 3-photo GPS batch address cache + 75-tile cache. `.github/workflows/
 tests.yml` runs it on pushes/PRs touching web/tests files. Local run: all checks passed
 (`node tests/smoke.js`). Version 1.13.18, service worker cache `geostamp-v74`.
+GitHub Actions for commit 40d00fb all passed: `build-apk`, `build-ipa`, `smoke-test`,
+and `pages-build-deployment`.
 Rollback: `git revert` this commit.
