@@ -78,7 +78,7 @@ struct ContentView: UIViewRepresentable {
             let server = LocalServer(root: dir)
             self.server = server
             server.start(port: port)
-            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=1.13.18") {
+            if let url = URL(string: "http://127.0.0.1:\(port)/index.html?v=2.0.0") {
                 web.load(URLRequest(url: url))
             }
         }

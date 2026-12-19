@@ -739,3 +739,11 @@ tests.yml` runs it on pushes/PRs touching web/tests files. Local run: all checks
 GitHub Actions for commit 40d00fb all passed: `build-apk`, `build-ipa`, `smoke-test`,
 and `pages-build-deployment`.
 Rollback: `git revert` this commit.
+
+**19-12-2026, naik versi ke 2.0.0.**
+Batch 1–3 (Blob output + cache jaringan, hardening iOS/Android, uji smoke) cukup besar
+untuk disebut rilis mayor. `VERSION`, meta/header web, query Swift, `MARKETING_VERSION`
+iOS, `versionName` Android kini `2.0.0`; build number iOS/Android 73, service worker
+cache `geostamp-v75`. Sudah diuji otomatis lewat `node tests/smoke.js` dan
+`sh tools/check-version.sh`; uji manual di perangkat asli belum dilakukan.
+Rollback: `git revert` commit ini.
