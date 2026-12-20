@@ -748,3 +748,9 @@ cache `geostamp-v75`. Sudah diuji otomatis lewat `node tests/smoke.js` dan
 `sh tools/check-version.sh`; uji manual di perangkat asli belum dilakukan.
 CI untuk commit 0e89235 (`smoke-test`, `build-apk`, `build-ipa`, `pages-build-deployment`) semuanya lulus.
 Rollback: `git revert` commit ini.
+
+**20-12-2026, rilis GitHub v2.0.0 dibuat.**
+Unduhan artifact Actions gagal dibuka sebagian pengguna, jadi APK/IPA 2.0.0 dari run
+`0e89235` diunggah juga sebagai aset rilis `v2.0.0` (`GeoStamp-2.0.0.apk`,
+`GeoStamp-2.0.0.ipa`) agar bisa diunduh langsung tanpa masa kedaluwarsa artifact.
+Tautan aset terverifikasi HTTP 200. Rollback: hapus rilis `v2.0.0` di GitHub.
